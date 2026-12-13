@@ -50,6 +50,7 @@ body{height:100dvh;display:flex;flex-direction:column;overflow:hidden;font-size:
 <header class="rib">
   <div class="brand"><b>Dom v 3D</b><small>editor domu</small></div>
   <div class="grp"><div>
+    <button class="tb" id="newP" title="Začať nový, prázdny projekt"><svg viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M12 11v6m-3-3h6"/></svg>Nový</button>
     <label class="tb" title="Importovať 3D model (GLB, OBJ, STL, FBX, DAE, PLY)"><svg viewBox="0 0 24 24"><path d="M3 10l9-6 9 6v10H3z"/><path d="M12 9v7m-3-3 3 3 3-3"/></svg>Model<input type="file" id="impModel" accept=".glb,.gltf,.obj,.stl,.fbx,.dae,.ply"></label>
     <label class="tb" title="Načítať zálohu (JSON)"><svg viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M12 10v7m-3-3 3 3 3-3"/></svg>Import<input type="file" id="impJson" accept=".json,application/json"></label>
     <button class="tb" id="exp" title="Uložiť zálohu (JSON)"><svg viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M12 17v-7m-3 3 3-3 3 3"/></svg>Export</button>
@@ -212,6 +213,20 @@ summary::before{content:'▾ ';font-size:10px}details:not([open]) summary::befor
   </div>
 </aside>
 </main>
+<div id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="mT"><div class="mbox">
+  <h2 id="mT">Začať nový projekt?</h2>
+  <p>Zmažú sa všetky trasy, objekty, opravy a úpravy modelu. Vrátiť sa to nedá, preto si najprv môžeš stiahnuť zálohu.</p>
+  <label class="mchk"><input type="checkbox" id="keepM"> Ponechať model domu (len vyčistiť, čo je v ňom nakreslené)</label>
+  <div class="macts"><button id="mExp">Najprv exportovať</button><button id="mCancel">Zrušiť</button><button id="mOk" class="danger2">Zmazať a začať nanovo</button></div>
+</div></div>
+<style>
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;z-index:40;padding:16px}
+.mbox{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:18px 20px;max-width:460px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.mbox h2{font-size:20px;margin:0 0 8px;color:var(--ink)}.mbox p{margin:0 0 12px;color:var(--mut)}
+.mchk{display:flex;gap:8px;align-items:flex-start;font-size:14px;margin-bottom:14px}.mchk input{width:18px;height:18px;margin-top:2px;flex:none}
+.macts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.danger2{background:#d93025;border-color:#d93025;color:#fff;font-weight:600}
+</style>
 <div id="toast" role="status"></div>
 
 <script type="importmap">
@@ -477,7 +492,7 @@ function loadLocal(){try{return JSON.parse(localStorage.getItem(LS)||'null')}cat
 function setSave(t){$('#save').textContent=t}
 async function putItem(it){saveLocal();if(db&&dbReady){try{setSave('Ukladám…');await db.doc('items/'+it.id).set(it);setSave('Uložené')}catch(e){setSave('Uložené len v prehliadači')}}else setSave(db===null&&dbTried?'Uložené v prehliadači':'Uložené')}
 async function delItem(id){saveLocal();if(db&&dbReady){try{await db.doc('items/'+id).delete()}catch{}}}
-async function putMeta(){saveLocal();if(db&&dbReady){try{await db.doc('meta/main').set({model:meta.model||null,parts:meta.parts||{}})}catch{}}}
+async function putMeta(){saveLocal();if(db&&dbReady){try{await db.doc('meta/main').set({model:meta.model||null,parts:meta.parts||{},empty:!!meta.empty})}catch{}}}
 function adoptSamples(){if(!samples)return;samples=false;items.forEach(it=>putItem(it));banner()}
 
 /* ---------- zmeny + späť ---------- */
@@ -1004,24 +1019,44 @@ $('#impJson').addEventListener('change',async e=>{
   }catch{toast('Súbor nie je platný export.')}
 });
 
+/* ---------- nový projekt ---------- */
+const modal=$('#modal');
+$('#newP').addEventListener('click',()=>{$('#keepM').checked=false;$('#keepM').disabled=!modelRoot||samples||!meta.model;modal.hidden=false;$('#mCancel').focus()});
+$('#mCancel').addEventListener('click',()=>modal.hidden=true);
+modal.addEventListener('click',e=>{if(e.target===modal)modal.hidden=true});
+modal.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();modal.hidden=true}});
+$('#mExp').addEventListener('click',()=>$('#exp').click());
+$('#mOk').addEventListener('click',async()=>{
+  modal.hidden=true;const keep=$('#keepM').checked&&!!meta.model;
+  cancelDraw();cancelPlace();if(walk||walkPick)exitWalk();tc.detach();
+  const ids=[...items.keys()];items.clear();samples=false;sel=null;selPart=null;selModel=false;undoS.length=0;redoS.length=0;
+  meta={model:keep?meta.model:null,parts:{},empty:!keep};
+  ids.forEach(id=>delItem(id));putMeta();
+  if(!keep){try{await idbPut('model',null)}catch{}}
+  view.cut=Infinity;await loadStoredModel();applyParts();
+  rebuildAll();refreshUI();banner();viewTo('iso');toast('Nový projekt je pripravený.');
+});
+
 /* ---------- banner ---------- */
 function banner(){
   const b=$('#banner');
   if(samples){b.hidden=false;b.innerHTML=`<b>Ukážkový kamenný dom</b><p>Ukážkové trasy a opravy. Naimportuj vlastný model (GLB, OBJ, STL, FBX, DAE, PLY) alebo ho sem presuň. Model vyrobíš napr. v SketchUp či Sweet Home 3D, alebo naskenuješ mobilom (Polycam → GLB).</p><button id="bClear">Začať naprázdno</button> <button id="bHide">Skryť</button>`;return}
   if(meta.model&&!modelRoot){b.hidden=false;b.innerHTML=`<b>Model nie je v tomto prehliadači</b><p>Trasy sú uložené, ale súbor „${esc(meta.model.name)}“ treba naimportovať znova (model sa ukladá len lokálne).</p><button id="bHide">Skryť</button>`;return}
+  if(!meta.model&&meta.empty&&!items.size){b.hidden=false;b.innerHTML=`<b>Prázdny projekt</b><p>Naimportuj model domu (tlačidlo Model alebo presuň súbor sem), alebo začni stavať z Toolboxu – steny, priečky, stropy.</p><button id="bHide">Skryť</button>`;return}
   b.hidden=true;
 }
 $('#banner').addEventListener('click',e=>{
   if(e.target.id==='bHide')$('#banner').hidden=true;
-  if(e.target.id==='bClear'){items.clear();samples=false;sel=null;saveLocal();rebuildAll();refreshUI();banner()}
+  if(e.target.id==='bClear')$('#newP').click();
 });
 
 /* ---------- štart ---------- */
 function applyData(list,m){
   items.clear();list.forEach(it=>it&&it.id&&TYPES[it.type]&&items.set(it.id,it));
-  meta={model:m?.model||null,parts:m?.parts||{}};
+  meta={model:m?.model||null,parts:m?.parts||{},empty:!!m?.empty};
 }
 async function loadStoredModel(){
+  if(!meta.model&&meta.empty){if(modelRoot){modelWrap.remove(modelRoot);modelRoot=null}modelMeshes=[];modelBox.set(new THREE.Vector3(-5,0,-5),new THREE.Vector3(5,3,5));$('#cut').max=305;syncCut();return}
   if(!meta.model){setModel(buildDemo(),false);view.cut=samples?3.18:view.cut;syncCut();syncModelCtl();return}
   try{const r=await idbGet('model');if(r&&r.name===meta.model.name){setModel(await parseModel(r.buf,r.ext),false);syncModelCtl();return}}catch(e){console.error(e)}
   if(modelRoot){modelWrap.remove(modelRoot);modelRoot=null;modelMeshes=[]}

@@ -27,6 +27,7 @@ Celá aplikácia je jeden súbor `index.html`. Nič sa neinštaluje a beží v k
 - Časová os s prehrávaním histórie.
 - Prechádzka po dome vo výške očí s kolíziou so stenami.
 - Späť a Znova, export a import zálohy v JSON.
+- **Nový projekt** (tlačidlo Nový): zmaže všetko a začne odznova, voliteľne ponechá model domu.
 
 ## Ovládanie
 
