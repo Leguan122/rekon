@@ -262,9 +262,11 @@ const TYPES={
   st:{n:'Hrubá stavba',c:'#bcae95',o:1},
   nb:{n:'Nábytok',c:'#a0764e',o:1},
   vb:{n:'Vybavenie a sanita',c:'#8fc1d4',o:1},
+  sr:{n:'Strecha',c:'#9c4a32',o:1},
+  ok:{n:'Okolie a terén',c:'#7d9a5a',o:1},
   li:{n:'Svetlá',c:'#ffd54a',l:1}
 };
-const ROUTE_T=Object.keys(TYPES).filter(k=>k!=='ev'&&!TYPES[k].o&&!TYPES[k].l), OBJ_T=['st','nb','vb'];
+const ROUTE_T=Object.keys(TYPES).filter(k=>k!=='ev'&&!TYPES[k].o&&!TYPES[k].l), OBJ_T=['st','sr','nb','vb','ok'];
 const PRESETS=[
  ['st','Stena',[3,2.7,.45]],['st','Priečka',[3,2.7,.12]],['st','Stĺp',[.3,2.7,.3]],['st','Stropná doska',[4,.2,4]],['st','Trám',[4,.2,.18]],['st','Komín',[.5,3,.5]],['st','Schodový stupeň',[1,.18,.28]],['st','Klenba (valená)',[4,.8,4],0,'vault'],['st','Kváder (vlastný)',[1,1,1]],
  ['nb','Posteľ',[1.6,.5,2]],['nb','Skriňa',[1.2,2.1,.6]],['nb','Stôl',[1.4,.75,.8]],['nb','Stolička',[.45,.9,.45]],['nb','Gauč',[2,.85,.9]],['nb','Kuchynská linka',[2.4,.9,.6]],['nb','Horné skrinky',[2.4,.7,.35],1],['nb','Komoda',[1,.8,.45]],['nb','Polica',[1,.03,.25],1],
@@ -481,12 +483,18 @@ function pinMesh(p,plan,hl){
 const boxG=new THREE.BoxGeometry(1,1,1).translate(0,.5,0), cylO=new THREE.CylinderGeometry(.5,.5,1,28).translate(0,.5,0);
 const vaultG=new THREE.CylinderGeometry(.5,.5,1,40,1,true,0,Math.PI).rotateZ(Math.PI/2).scale(1,2,1), vaultE=new THREE.EdgesGeometry(vaultG,25);
 const boxE=new THREE.EdgesGeometry(boxG), cylE=new THREE.EdgesGeometry(cylO,30);
+const geoCache=new Map();
+function customGeo(it){
+  const k=it.id+':'+(it.geo?.v?.length||0);let c=geoCache.get(k);if(c)return c;
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(it.geo.v,3));if(it.geo.i)g.setIndex(it.geo.i);g.computeVertexNormals();
+  c={g,e:new THREE.EdgesGeometry(g,30)};geoCache.set(k,c);return c;
+}
 function objMesh(it,hl,ghost){
-  const g=new THREE.Group(),cyl=it.shape==='cyl',vlt=it.shape==='vault';
-  const op=ghost?.6:(it.status==='plan'?.5:1)*view.opa;
-  const mat=new THREE.MeshStandardMaterial({color:it.color||TYPES[it.type].c,roughness:.8,side:vlt?THREE.DoubleSide:THREE.FrontSide,transparent:op<.999,opacity:op,depthWrite:op>=.999,emissive:hl?0x3d9bff:0x000000,emissiveIntensity:hl?.35:0,clippingPlanes:[clip]});
-  const ln=new THREE.LineSegments(vlt?vaultE:cyl?cylE:boxE,new THREE.LineBasicMaterial({color:hl?0x3d9bff:0x000000,transparent:true,opacity:hl?1:.35,clippingPlanes:[clip]}));
-  const mm=new THREE.Mesh(vlt?vaultG:cyl?cylO:boxG,mat);mm.castShadow=mm.receiveShadow=true;g.add(mm,ln);
+  const g=new THREE.Group(),cyl=it.shape==='cyl',vlt=it.shape==='vault',cus=it.shape==='mesh'&&it.geo?.v?.length?customGeo(it):null;
+  const op=ghost?.6:(it.status==='plan'?.5:1)*view.opa*(it.alpha??1);
+  const mat=new THREE.MeshStandardMaterial({color:it.color||TYPES[it.type].c,roughness:it.rough??.8,metalness:it.metal??0,side:vlt||cus||it.alpha<1?THREE.DoubleSide:THREE.FrontSide,transparent:op<.999,opacity:op,depthWrite:op>=.999,emissive:hl?0x3d9bff:0x000000,emissiveIntensity:hl?.35:0,clippingPlanes:[clip]});
+  const ln=new THREE.LineSegments(cus?cus.e:vlt?vaultE:cyl?cylE:boxE,new THREE.LineBasicMaterial({color:hl?0x3d9bff:0x000000,transparent:true,opacity:hl?1:.35,clippingPlanes:[clip]}));
+  const mm=new THREE.Mesh(cus?cus.g:vlt?vaultG:cyl?cylO:boxG,mat);mm.castShadow=mm.receiveShadow=it.alpha===undefined||it.alpha>=1;g.add(mm);if(it.edge!==false||hl)g.add(ln);
   const sz=it.s||[1,1,1];g.scale.set(sz[0],sz[1],sz[2]);g.position.set(it.p[0],it.p[1],it.p[2]);const D=Math.PI/180;g.rotation.set((it.rx||0)*D,(it.rot||0)*D,(it.rz||0)*D);
   return g;
 }
@@ -809,7 +817,7 @@ function placeHit(e){
 }
 function rotPlace(){if(!objPlace)return;const it=objPlace.it;it.rot=((it.rot||0)+90)%360;objPlace.ghost.rotation.y=it.rot*Math.PI/180}
 function finishPlace(){const{it,isNew,before,ghost}=objPlace;scene.remove(ghost);objPlace=null;delete it.updated;commit(isNew?null:before,it);select(it.id);hud()}
-$('#catalog').innerHTML=`<h3><i style="background:${TYPES.li.c};border-radius:50%"></i>Svetlá</h3><div>${LPRE.map((p,i)=>`<button data-lpre="${i}" class="cyl"><i style="background:${TYPES.li.c}"></i>${esc(p.n)}</button>`).join('')}</div>`+OBJ_T.map(c=>`<h3><i style="background:${TYPES[c].c}"></i>${esc(TYPES[c].n)}</h3><div>${PRESETS.map((p,i)=>p.c===c?`<button data-pre="${i}" class="${p.sh}" title="${p.s.map(v=>Math.round(v*100)).join(' × ')} cm"><i style="background:${TYPES[c].c}"></i>${esc(p.n)}</button>`:'').join('')}</div>`).join('');
+$('#catalog').innerHTML=`<h3><i style="background:${TYPES.li.c};border-radius:50%"></i>Svetlá</h3><div>${LPRE.map((p,i)=>`<button data-lpre="${i}" class="cyl"><i style="background:${TYPES.li.c}"></i>${esc(p.n)}</button>`).join('')}</div>`+OBJ_T.filter(c=>PRESETS.some(p=>p.c===c)).map(c=>`<h3><i style="background:${TYPES[c].c}"></i>${esc(TYPES[c].n)}</h3><div>${PRESETS.map((p,i)=>p.c===c?`<button data-pre="${i}" class="${p.sh}" title="${p.s.map(v=>Math.round(v*100)).join(' × ')} cm"><i style="background:${TYPES[c].c}"></i>${esc(p.n)}</button>`:'').join('')}</div>`).join('');
 const fold=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 $('#tbSearch').addEventListener('input',e=>{const q=fold(e.target.value.trim());document.querySelectorAll('#toolbox button').forEach(b=>b.hidden=!!q&&!fold(b.textContent).includes(q))});
 $('#tbBox').addEventListener('click',()=>{if(matchMedia('(max-width:1100px)').matches)$('#toolbox').classList.toggle('open');else document.querySelector('.app').classList.toggle('notb')});
@@ -1015,7 +1023,7 @@ function objDet(it){
   const col=/^#[0-9a-f]{6}$/i.test(it.color)?it.color:TYPES[it.type].c;
   $('#det').innerHTML=HEAD(col,it.name,'Objekt · '+TYPES[it.type].n)+
   `<div class="pacts"><button id="d-move" class="pri">Presunúť myšou</button><button id="d-rot90">↻ 90°</button><button id="d-dup2">Duplikovať</button><button id="d-fly">Zamerať</button><button id="d-del" class="danger">Zmazať</button></div>`+
-  PG('Údaje',PR('Názov','d-name',IN('d-name','name',it.name))+PR('Kategória','d-type',SEL('d-type','type',OBJ_T.map(k=>[k,TYPES[k].n]),it.type))+PR('Tvar','d-shape',SEL('d-shape','shape',[['box','kváder'],['cyl','valec'],['vault','klenba (valená)']],it.shape||'box')))+
+  PG('Údaje',PR('Názov','d-name',IN('d-name','name',it.name))+PR('Kategória','d-type',SEL('d-type','type',OBJ_T.map(k=>[k,TYPES[k].n]),it.type))+PR('Tvar','d-shape',SEL('d-shape','shape',[['box','kváder'],['cyl','valec'],['vault','klenba (valená)'],...(it.shape==='mesh'?[['mesh','vlastný tvar']]:[])],it.shape||'box')))+
   PG('Veľkosť (cm)',PR('Šírka X','d-s0',NUM('d-s0','s0',Math.round(it.s[0]*100),1))+PR('Výška Y','d-s1',NUM('d-s1','s1',Math.round(it.s[1]*100),1))+PR('Hĺbka Z','d-s2',NUM('d-s2','s2',Math.round(it.s[2]*100),1)))+
   PG('Poloha (m)',PR('X','d-p0',NUM('d-p0','p0',+(+it.p[0]).toFixed(3),.05))+PR('Y nad zemou','d-p1',NUM('d-p1','p1',+(+it.p[1]).toFixed(3),.05))+PR('Z','d-p2',NUM('d-p2','p2',+(+it.p[2]).toFixed(3),.05)))+
   PG('Otočenie (°)',PR('X','d-rx',NUM('d-rx','rx',it.rx||0,15))+PR('Y','d-rot',NUM('d-rot','rot',it.rot||0,15))+PR('Z','d-rz',NUM('d-rz','rz',it.rz||0,15)))+
@@ -1099,7 +1107,7 @@ $('#impJson').addEventListener('change',async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
   try{const j=JSON.parse(await f.text());const arr=Array.isArray(j)?j:j.items;if(!Array.isArray(arr))throw 0;
     if(samples){items.clear();samples=false}
-    let n=0;arr.forEach(it=>{if(it&&it.id&&TYPES[it.type]&&Array.isArray(it.p)){const c={id:String(it.id),kind:it.kind==='event'?'event':'route',type:it.type,name:String(it.name||''),date:String(it.date||''),status:it.status==='plan'?'plan':'done',cost:it.cost===''||it.cost==null?'':+it.cost,note:String(it.note||''),p:it.p.map(Number)};if(TYPES[it.type].o){c.kind='obj';c.s=Array.isArray(it.s)?it.s.slice(0,3).map(Number):[1,1,1];c.rot=+it.rot||0;c.shape=['cyl','vault'].includes(it.shape)?it.shape:'box';c.color=/^#[0-9a-f]{6}$/i.test(it.color)?it.color:'';c.wall=!!it.wall;c.rx=+it.rx||0;c.rz=+it.rz||0}if(TYPES[it.type].l){Object.assign(c,{kind:'light',lt:it.lt==='spot'?'spot':'point',lm:+it.lm||800,ang:+it.ang||40,pen:+it.pen||.4,dist:+it.dist||0,color:/^#[0-9a-f]{6}$/i.test(it.color)?it.color:'#ffe0b8',on:it.on!==false,shadow:!!it.shadow,mount:String(it.mount||'ceil'),s:[.14,.14,.14],wall:true,rot:+it.rot||0,rx:+it.rx||0,rz:+it.rz||0})}if(it.hide)c.hide=true;items.set(c.id,c);putItem(c);n++}});
+    let n=0;arr.forEach(it=>{if(it&&it.id&&TYPES[it.type]&&Array.isArray(it.p)){const c={id:String(it.id),kind:it.kind==='event'?'event':'route',type:it.type,name:String(it.name||''),date:String(it.date||''),status:it.status==='plan'?'plan':'done',cost:it.cost===''||it.cost==null?'':+it.cost,note:String(it.note||''),p:it.p.map(Number)};if(TYPES[it.type].o){c.kind='obj';c.s=Array.isArray(it.s)?it.s.slice(0,3).map(Number):[1,1,1];c.rot=+it.rot||0;c.shape=['cyl','vault','mesh'].includes(it.shape)?it.shape:'box';if(c.shape==='mesh'&&it.geo&&Array.isArray(it.geo.v))c.geo={v:it.geo.v.map(Number),i:Array.isArray(it.geo.i)?it.geo.i.map(Number):undefined};['alpha','rough','metal'].forEach(k=>{if(it[k]!==undefined&&isFinite(+it[k]))c[k]=+it[k]});if(it.edge===false)c.edge=false;c.color=/^#[0-9a-f]{6}$/i.test(it.color)?it.color:'';c.wall=!!it.wall;c.rx=+it.rx||0;c.rz=+it.rz||0}if(TYPES[it.type].l){Object.assign(c,{kind:'light',lt:it.lt==='spot'?'spot':'point',lm:+it.lm||800,ang:+it.ang||40,pen:+it.pen||.4,dist:+it.dist||0,color:/^#[0-9a-f]{6}$/i.test(it.color)?it.color:'#ffe0b8',on:it.on!==false,shadow:!!it.shadow,mount:String(it.mount||'ceil'),s:[.14,.14,.14],wall:true,rot:+it.rot||0,rx:+it.rx||0,rz:+it.rz||0})}if(it.hide)c.hide=true;items.set(c.id,c);putItem(c);n++}});
     if(j.meta?.model&&!meta.model){meta.model=j.meta.model;putMeta()}
     if(j.meta?.empty&&!meta.model){meta.empty=true;putMeta();await loadStoredModel();applyParts()}
     if(j.meta?.parts&&typeof j.meta.parts==='object'){meta.parts=j.meta.parts;putMeta()}
@@ -1115,8 +1123,8 @@ $('#det').addEventListener('change',e=>{if(['e-sun','e-hemi','e-az','e-el','e-ex
 $('#det').addEventListener('click',e=>{const k=e.target.dataset?.envm;if(k)setEnv({mode:k,sun:ENVP[k].sun,hemi:ENVP[k].hemi},true)});
 
 function fitEmpty(){
-  if(modelRoot)return false;const b=new THREE.Box3();objs.forEach(o=>{if(o.visible)b.expandByObject(o)});
-  if(b.isEmpty())return false;modelBox.copy(b);modelBox.min.y=Math.min(0,b.min.y);$('#cut').max=Math.ceil(b.max.y*100)+5;syncCut();applyEnv();return true;
+  if(modelRoot)return false;const b=new THREE.Box3(),all=new THREE.Box3();objs.forEach((o,id)=>{if(!o.visible)return;all.expandByObject(o);if(items.get(id)?.type!=='ok')b.expandByObject(o)});
+  if(b.isEmpty())return false;grid.position.y=Math.min(-.03,all.min.y-.03);modelBox.copy(b);modelBox.min.y=Math.min(0,b.min.y);$('#cut').max=Math.ceil(b.max.y*100)+5;syncCut();applyEnv();return true;
 }
 /* ---------- nový projekt ---------- */
 const modal=$('#modal');
