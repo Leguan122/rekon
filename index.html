@@ -1,0 +1,1077 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dom v 3D – rozvody a opravy</title>
+<meta name="claude:search" content="3D editor domu v prehliadači v štýle herného level editora: pás nástrojov hore, Toolbox s katalógom stavebných prvkov a nábytku vľavo, Explorer so stromom objektov a panel Vlastnosti vpravo, gizmo na posun, mierku a otočenie s prichytávaním. Do importovaného modelu domu (GLB, OBJ, STL a ďalšie) sa kreslia trasy elektriny, vody a odpadu, pridávajú objekty, zapisujú opravy a časová os ukazuje stav k dátumu.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e6e6e6,#1e1e1e);--panel:light-dark(#f8f8f8,#2b2b2b);--panel2:light-dark(#ececec,#353535);--ink:light-dark(#1b1b1b,#e8e8e8);--mut:light-dark(#666,#a3a3a3);--line:light-dark(#d4d4d4,#404040);--acc:#2f86f6;--acc2:light-dark(#1d6fd8,#5aa7ff);--sel:light-dark(#d3e5ff,#264b78);--pink:#ff4f81;--stage:#20252b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:4px;padding:6px 10px;min-height:32px}
+button:hover{border-color:var(--acc)}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,label.btn:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+input,select,textarea{font-size:14px;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:5px 8px;width:100%}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#16191d;color:#fff;padding:9px 14px;border-radius:6px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30;max-width:90vw}#toast.on{opacity:1}
+input[type=range]{padding:0;border:0;background:none;accent-color:var(--acc)}input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+body{height:100dvh;display:flex;flex-direction:column;overflow:hidden;font-size:14px}
+.rib{display:flex;align-items:stretch;background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto;flex:none;scrollbar-width:thin}
+.brand{display:flex;flex-direction:column;justify-content:center;padding:6px 14px;border-right:1px solid var(--line);flex:none}
+.brand b{font-size:18px;font-weight:700;line-height:1.05}.brand small{color:var(--mut);font-size:12px}
+.grp{display:flex;flex-direction:column;border-right:1px solid var(--line);padding:4px 6px 3px;flex:none}
+.grp>div{display:flex;gap:2px;align-items:center;flex:1}
+.grp>span{font-size:11px;color:var(--mut);text-align:center;margin-top:1px}
+.tb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:54px;min-height:54px;padding:4px 6px;border:1px solid transparent;background:none;border-radius:4px;font-size:12px;line-height:1.1;cursor:pointer;position:relative;color:var(--ink)}
+.tb svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.tb:hover{background:var(--panel2);border-color:var(--line)}
+.tb.on{background:var(--sel);border-color:var(--acc)}
+.tb input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+.tb kbd{position:absolute;top:2px;right:4px;font:10px ui-monospace,monospace;color:var(--mut)}
+.mini{display:grid;grid-template-columns:auto 96px 3.2em;gap:3px 6px;align-items:center;font-size:12px}
+.mini output{color:var(--mut);text-align:right;font-variant-numeric:tabular-nums}
+.mini select{padding:2px 4px;font-size:13px;width:auto;min-height:26px}
+.opts{flex-direction:column!important;align-items:flex-start!important;gap:3px!important;font-size:12px}
+.opts label{display:flex;gap:6px;align-items:center}.opts input{width:15px;height:15px}
+#save{font-size:12px;color:var(--mut);align-self:center;padding:0 14px;white-space:nowrap;margin-left:auto}
+@media (pointer:coarse){input,select,textarea{font-size:16px!important}}
+[hidden]{display:none!important}
+.mini input[type=range]{width:96px}
+</style>
+<header class="rib">
+  <div class="brand"><b>Dom v 3D</b><small>editor domu</small></div>
+  <div class="grp"><div>
+    <label class="tb" title="Importovať 3D model (GLB, OBJ, STL, FBX, DAE, PLY)"><svg viewBox="0 0 24 24"><path d="M3 10l9-6 9 6v10H3z"/><path d="M12 9v7m-3-3 3 3 3-3"/></svg>Model<input type="file" id="impModel" accept=".glb,.gltf,.obj,.stl,.fbx,.dae,.ply"></label>
+    <label class="tb" title="Načítať zálohu (JSON)"><svg viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M12 10v7m-3-3 3 3 3-3"/></svg>Import<input type="file" id="impJson" accept=".json,application/json"></label>
+    <button class="tb" id="exp" title="Uložiť zálohu (JSON)"><svg viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M12 17v-7m-3 3 3-3 3 3"/></svg>Export</button>
+  </div><span>Súbor</span></div>
+  <div class="grp"><div>
+    <button class="tb" id="undo" title="Späť (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>Späť</button>
+    <button class="tb" id="redo" title="Znova (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg>Znova</button>
+  </div><span>Úpravy</span></div>
+  <div class="grp"><div id="toolsR">
+    <button class="tb on" data-tool="select" title="Výber (1)"><kbd>1</kbd><svg viewBox="0 0 24 24"><path d="M5 3l14 8-6 1.5L10 19z"/></svg>Výber</button>
+    <button class="tb" data-tool="translate" title="Posun (2)"><kbd>2</kbd><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3m3-3 3 3M12 21l-3-3m3 3 3-3M3 12l3-3m-3 3 3 3M21 12l-3-3m3 3-3 3"/></svg>Posun</button>
+    <button class="tb" data-tool="scale" title="Mierka (3)"><kbd>3</kbd><svg viewBox="0 0 24 24"><rect x="3" y="11" width="10" height="10"/><path d="M13 11l8-8m0 0h-6m6 0v6"/></svg>Mierka</button>
+    <button class="tb" data-tool="rotate" title="Otočenie (4)"><kbd>4</kbd><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-3-6.2"/><path d="M20 3v5h-5"/></svg>Otočenie</button>
+  </div><span>Nástroje</span></div>
+  <div class="grp"><div class="mini" style="grid-template-columns:auto auto">
+    <label for="snapT">Posun</label><select id="snapT"><option value="0">voľne</option><option value=".01">1 cm</option><option value=".05" selected>5 cm</option><option value=".1">10 cm</option><option value=".25">25 cm</option><option value=".5">50 cm</option><option value="1">1 m</option></select>
+    <label for="snapR">Uhol</label><select id="snapR"><option value="0">voľne</option><option value="5">5°</option><option value="15" selected>15°</option><option value="45">45°</option><option value="90">90°</option></select>
+  </div><span>Prichytávanie</span></div>
+  <div class="grp"><div>
+    <button class="tb" id="tbBox" title="Zobraziť / skryť Toolbox"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="1"/><path d="M8 7V4h8v3M3 12h18"/></svg>Toolbox</button>
+    <button class="tb" data-pin="1" title="Pridať značku opravy"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M12 12v9"/></svg>Značka</button>
+  </div><span>Vložiť</span></div>
+  <div class="grp"><div>
+    <button class="tb" id="walkBtn" title="Prechádzka po dome"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg><span>Prechádzka</span></button>
+  </div><span>Test</span></div>
+  <div class="grp"><div class="mini">
+    <label for="cut">Rez</label><input type="range" id="cut" min="0" max="100" value="100"><output id="cutO">vyp.</output>
+    <label for="opa">Model</label><input type="range" id="opa" min="5" max="100" value="100"><output id="opaO">100 %</output>
+    <label for="thk">Trasy</label><input type="range" id="thk" min="1" max="5" step=".5" value="2"><output id="thkO">2×</output>
+  </div><span>Zobrazenie</span></div>
+  <div class="grp"><div class="opts">
+    <label><input type="checkbox" id="game" checked> Otáčanie ako v hre</label>
+    <label><input type="checkbox" id="ortho" checked> Rozvody pravouhlo</label>
+  </div><span>Nastavenia</span></div>
+  <span id="save">Načítavam…</span>
+</header>
+
+<style>
+.app{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(0,1fr) 330px}
+.app.notb{grid-template-columns:minmax(0,1fr) 330px}.app.notb #toolbox{display:none}
+.pnl{background:var(--panel);display:flex;flex-direction:column;min-height:0}
+.ph{display:flex;align-items:center;gap:6px;padding:0 8px;min-height:30px;background:var(--panel2);border-bottom:1px solid var(--line);font-size:13px;font-weight:600;flex:none}
+.ph .x{margin-left:auto;border:0;background:none;min-height:26px;padding:0 6px;font-size:18px;line-height:1}
+.pb{overflow:auto;padding:8px;flex:1;min-height:0}
+#toolbox{border-right:1px solid var(--line)}
+#toolbox h3{font-size:12px;font-weight:600;color:var(--mut);margin:12px 0 5px;display:flex;gap:6px;align-items:center}
+#toolbox h3 i{width:10px;height:10px;border-radius:2px}
+#tbSearch{margin-bottom:4px;padding:5px 8px;font-size:14px}
+#tools{display:grid;gap:2px}
+#tools button,#catalog button{display:flex;align-items:center;gap:8px;border:1px solid transparent;background:none;border-radius:4px;padding:4px 6px;min-height:32px;text-align:left;font-size:13px;width:100%}
+#tools button:hover,#catalog button:hover{background:var(--panel2);border-color:var(--line)}
+#tools i{width:18px;height:6px;border-radius:3px;flex:none}
+#catalog div{display:grid;grid-template-columns:1fr 1fr;gap:2px}
+#catalog button i{width:14px;height:14px;border-radius:2px;flex:none;box-shadow:inset -3px -3px 0 rgba(0,0,0,.18)}
+#catalog button.cyl i{border-radius:50%}
+#stage{display:grid;grid-template-rows:minmax(0,1fr) auto;background:var(--stage);color:#e7ecef;position:relative;min-height:0}
+#view{position:relative;overflow:hidden;touch-action:none}
+#view canvas{display:block;width:100%;height:100%}
+.views{position:absolute;right:8px;top:8px;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.views button{background:rgba(20,24,28,.82);color:#e7ecef;border-color:rgba(255,255,255,.16);min-height:32px;padding:4px 9px;font-size:13px}
+#hud{position:absolute;left:50%;top:8px;transform:translateX(-50%);background:#16191d;border:1px solid var(--c,#2f86f6);border-radius:6px;padding:7px 10px;display:none;gap:10px;align-items:center;flex-wrap:wrap;max-width:calc(100% - 220px);box-shadow:0 8px 30px rgba(0,0,0,.4);font-size:13px;z-index:2}
+#hud.on{display:flex}#hud b{color:var(--c)}#hud small{color:#a0a0a0;font-size:12px}
+#hud button{background:#2b2f34;color:#e7ecef;border-color:rgba(255,255,255,.2);min-height:30px;padding:3px 9px;font-size:13px}
+#hud .ok{background:var(--acc);border-color:var(--acc)}
+#banner{position:absolute;left:8px;bottom:8px;max-width:min(400px,calc(100% - 16px));background:rgba(20,24,28,.92);border:1px solid rgba(255,255,255,.16);border-radius:6px;padding:10px 12px;font-size:13px}
+#banner b{display:block;font-size:15px;margin-bottom:2px}#banner p{margin:4px 0 8px;color:#b9c3ca}
+#banner button{background:#2b2f34;color:#e7ecef;border-color:rgba(255,255,255,.2);min-height:32px;padding:4px 10px}
+#load{position:absolute;inset:0;display:grid;place-items:center;color:#b9c3ca;font-size:15px;pointer-events:none}
+#pad{position:absolute;left:8px;bottom:8px;display:none;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(2,48px);gap:4px}
+#pad.on{display:grid}
+#pad button{background:rgba(20,24,28,.82);color:#e7ecef;border-color:rgba(255,255,255,.2);padding:0;font-size:18px;touch-action:none;user-select:none;-webkit-user-select:none}
+#pad button:active{background:var(--acc)}
+#drop{position:absolute;inset:0;border:3px dashed var(--acc);background:rgba(47,134,246,.14);display:none;place-items:center;font-size:22px;font-weight:700}
+#view.dragging #drop{display:grid}
+#tl{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 12px 8px;background:#1a1d21;border-top:1px solid rgba(255,255,255,.1)}
+#tl button{background:#2b2f34;color:#e7ecef;border-color:rgba(255,255,255,.2);min-width:40px;min-height:34px}
+.track{position:relative;padding-top:18px}
+#ticks{position:absolute;left:8px;right:8px;top:0;height:16px}
+#ticks span{position:absolute;top:2px;width:9px;height:12px;margin-left:-4px;border-radius:2px;cursor:pointer;border:1px solid rgba(0,0,0,.4)}
+#ticks span.plan{opacity:.5;border-style:dashed;border-color:#fff}
+#ticks em{position:absolute;top:-2px;width:2px;height:20px;background:#fff;margin-left:-1px}
+#asof{width:100%}
+#asofL{font-size:12px;min-width:8.5em;text-align:right}#asofL b{display:block;font-size:14px}#asofL small{color:#a0a0a0}
+#side{border-left:1px solid var(--line);display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1.15fr);min-height:0}
+#side>.pnl+.pnl{border-top:1px solid var(--line)}
+.tabs{padding:0}.tabs button{border:0;border-radius:0;background:none;min-height:30px;padding:0 12px;font-size:13px;font-weight:600;color:var(--mut);border-bottom:2px solid transparent}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--acc);background:var(--panel)}
+.pane{display:none}.pane.on{display:block}
+.qf{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 6px}.qf button{min-height:28px;padding:2px 8px;font-size:12px;border-radius:4px}
+.tr{display:grid;grid-template-columns:16px 12px minmax(0,1fr) auto 24px;gap:5px;align-items:center;min-height:26px;padding:0 4px 0 calc(var(--d)*14px + 2px);border-radius:3px;cursor:pointer;font-size:13px;user-select:none}
+.tr:hover{background:var(--panel2)}.tr.sel{background:var(--sel)}
+.tr.dim .lb{opacity:.45}
+.tr i{width:10px;height:10px;border-radius:2px}
+.tr .lb{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr.tg .lb{font-weight:600}
+.tr small{color:var(--mut);font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cr,.eye{border:0;background:none;padding:0;min-height:22px;width:16px;font-size:11px;color:var(--mut);display:grid;place-items:center}
+.eye{width:24px}.eye svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8}.eye.off{opacity:.45}
+.phd{display:flex;gap:8px;align-items:center;margin:0 0 8px}.phd i{width:14px;height:14px;border-radius:3px;flex:none}
+.phd b{display:block;font-size:15px;line-height:1.2}.phd small{color:var(--mut);font-size:12px}
+.pacts{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 8px}.pacts button{min-height:30px;padding:3px 9px;font-size:13px;border-radius:4px}
+details{border-top:1px solid var(--line)}
+summary{font-size:12px;font-weight:600;color:var(--mut);padding:5px 2px;cursor:pointer;list-style:none}
+summary::before{content:'▾ ';font-size:10px}details:not([open]) summary::before{content:'▸ '}
+.pg{display:grid;grid-template-columns:42% minmax(0,1fr);gap:3px 6px;align-items:center;padding:0 0 8px}
+.pg label,.pg>span{font-size:13px;color:var(--mut)}
+.pg input,.pg select,.pg textarea{font-size:13px;padding:3px 6px;border-radius:3px;min-height:28px}
+.pg input[type=color]{padding:1px;height:28px}
+.pg output{font-size:13px;font-variant-numeric:tabular-nums}
+.it{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:8px;align-items:start;padding:7px 4px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:3px;font-size:13px}
+.it:hover,.it.sel{background:var(--sel)}
+.it i{width:10px;height:10px;border-radius:50%;margin-top:4px}
+.it b{display:block;font-weight:600}.it small{color:var(--mut);font-size:12px}
+.it .r{text-align:right;font-size:12px;color:var(--mut);white-space:nowrap}
+.tag{display:inline-block;font-size:11px;padding:0 6px;border-radius:99px;background:color-mix(in srgb,var(--pink) 20%,transparent)}
+.big{font-size:24px;font-weight:700;line-height:1.05}
+.danger{color:#e5484d}
+.empty,.help{color:var(--mut);font-size:13px;line-height:1.5}
+.help kbd,.keys kbd{border:1px solid var(--line);border-radius:3px;padding:0 4px;font:11px ui-monospace,monospace;background:var(--panel2)}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:12px;color:var(--mut);margin-top:8px}
+@media(max-width:1100px){.app,.app.notb{grid-template-columns:minmax(0,1fr) 310px}#toolbox{display:none;position:fixed;left:0;top:0;bottom:0;width:270px;z-index:20;box-shadow:4px 0 30px rgba(0,0,0,.4)}#toolbox.open{display:flex}}
+@media(max-width:860px){body{height:auto;overflow:auto}.app,.app.notb{grid-template-columns:1fr}#view{height:60vh;min-height:340px}#side{border-left:0;grid-template-rows:auto auto}#side .pb{max-height:60vh}#hud{max-width:calc(100% - 16px);top:50px}}
+</style>
+<main class="app">
+<aside id="toolbox" class="pnl">
+  <div class="ph">Toolbox<button class="x" id="tbClose" aria-label="Zavrieť">×</button></div>
+  <div class="pb">
+    <input id="tbSearch" type="search" placeholder="Hľadať v Toolboxe…" aria-label="Hľadať">
+    <h3>Rozvody – kresliť</h3><div id="tools"></div>
+    <div id="catalog"></div>
+  </div>
+</aside>
+<section id="stage">
+  <div id="view">
+    <div id="load">Načítavam 3D…</div>
+    <div id="hud"></div>
+    <div id="banner" hidden></div>
+    <div class="views"><button data-v="iso">3D</button><button data-v="top">Zhora</button><button data-v="front">Spredu</button><button data-v="fit">Celý dom</button></div>
+    <div id="pad" aria-label="Pohyb">
+      <button data-k="KeyQ" title="Dole (Q)">⤓</button><button data-k="KeyW" title="Dopredu (W)">▲</button><button data-k="KeyE" title="Hore (E)">⤒</button>
+      <button data-k="KeyA" title="Doľava (A)">◀</button><button data-k="KeyS" title="Dozadu (S)">▼</button><button data-k="KeyD" title="Doprava (D)">▶</button>
+    </div>
+    <div id="drop">Pusti súbor s modelom</div>
+  </div>
+  <div id="tl">
+    <button id="play" title="Prehrať históriu">▶</button>
+    <div class="track"><div id="ticks"></div><input type="range" id="asof" min="0" max="100" value="100" aria-label="Stav domu k dátumu"></div>
+    <div id="asofL"><small>Stav k</small><b>Všetko</b></div>
+  </div>
+</section>
+<aside id="side">
+  <div class="pnl">
+    <div class="ph tabs" role="tablist"><button data-t="exp" class="on">Explorer</button><button data-t="log">Denník</button></div>
+    <div class="pb pane on" id="p-exp"><div id="layers"></div></div>
+    <div class="pb pane" id="p-log"><div id="log"></div></div>
+  </div>
+  <div class="pnl">
+    <div class="ph">Vlastnosti</div>
+    <div class="pb" id="det"></div>
+  </div>
+</aside>
+</main>
+<div id="toast" role="status"></div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(n,d=1)=>Number(n).toLocaleString('sk-SK',{maximumFractionDigits:d,minimumFractionDigits:0});
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const TODAY=ymd(new Date());
+const dnum=s=>{const[y,m,d]=s.split('-').map(Number);return Date.UTC(y,m-1,d)/864e5};
+const dstr=n=>{const d=new Date(n*864e5);return `${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())}`};
+const dsk=s=>{if(!s)return 'bez dátumu';const[y,m,d]=s.split('-');return `${+d}. ${+m}. ${y}`};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const clone=o=>JSON.parse(JSON.stringify(o));
+let toastT;function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('on'),3200)}
+
+const TYPES={
+  el:{n:'Elektrina 230 V',c:'#ffc400',r:.012},
+  sl:{n:'Slaboprúd / dáta',c:'#a77bff',r:.01},
+  sv:{n:'Studená voda',c:'#2f95f0',r:.016},
+  tv:{n:'Teplá voda',c:'#ef4136',r:.016},
+  ku:{n:'Kúrenie',c:'#ff8a00',r:.018},
+  od:{n:'Odpad',c:'#a07a52',r:.05},
+  pl:{n:'Plyn',c:'#14c7a8',r:.014},
+  ev:{n:'Oprava / udalosť',c:'#ff4f81'},
+  st:{n:'Hrubá stavba',c:'#bcae95',o:1},
+  nb:{n:'Nábytok',c:'#a0764e',o:1},
+  vb:{n:'Vybavenie a sanita',c:'#8fc1d4',o:1}
+};
+const ROUTE_T=Object.keys(TYPES).filter(k=>k!=='ev'&&!TYPES[k].o), OBJ_T=['st','nb','vb'];
+const PRESETS=[
+ ['st','Stena',[3,2.7,.45]],['st','Priečka',[3,2.7,.12]],['st','Stĺp',[.3,2.7,.3]],['st','Stropná doska',[4,.2,4]],['st','Trám',[4,.2,.18]],['st','Komín',[.5,3,.5]],['st','Schodový stupeň',[1,.18,.28]],['st','Kváder (vlastný)',[1,1,1]],
+ ['nb','Posteľ',[1.6,.5,2]],['nb','Skriňa',[1.2,2.1,.6]],['nb','Stôl',[1.4,.75,.8]],['nb','Stolička',[.45,.9,.45]],['nb','Gauč',[2,.85,.9]],['nb','Kuchynská linka',[2.4,.9,.6]],['nb','Horné skrinky',[2.4,.7,.35],1],['nb','Komoda',[1,.8,.45]],['nb','Polica',[1,.03,.25],1],
+ ['vb','Vaňa',[1.7,.6,.75]],['vb','Sprchový kút',[.9,2,.9]],['vb','WC',[.4,.8,.65]],['vb','Umývadlo',[.6,.85,.45]],['vb','Bojler',[.45,1,.45],1,'cyl'],['vb','Kotol',[.45,.75,.4],1],['vb','Radiátor',[1,.6,.1],1],['vb','Rozvádzač',[.4,.5,.15],1],['vb','Chladnička',[.6,1.85,.65]],['vb','Sporák',[.6,.9,.6]],['vb','Práčka',[.6,.85,.6]]
+].map(([c,n,sz,w,sh])=>({c,n,s:sz,w:!!w,sh:sh||'box'}));
+
+/* ---------- sample data (ukážka) ---------- */
+const SAMPLE=[
+ {id:'s1',kind:'route',type:'el',name:'Kuchyňa – zásuvkový okruh',date:'2026-10-05',status:'done',cost:85,note:'Kábel CYKY 3×2,5, istič 16 A.',p:[-.19,1.6,2.0,-.19,2.9,2.0,-.19,2.9,2.86,-2.5,2.9,2.86,-2.5,.3,2.86]},
+ {id:'s2',kind:'route',type:'sv',name:'Studená voda – kúpeľňa',date:'2026-11-12',status:'done',cost:60,note:'PPR 20 mm v drážke.',p:[-4.36,.15,-.3,-4.36,.15,-2.86,-2.5,.15,-2.86,-2.5,.6,-2.86]},
+ {id:'s3',kind:'route',type:'tv',name:'Teplá voda – umývadlo',date:'2026-11-12',status:'done',cost:55,note:'',p:[-4.28,.27,-.3,-4.28,.27,-2.78,-2.38,.27,-2.78,-2.38,.6,-2.78]},
+ {id:'s4',kind:'route',type:'od',name:'Odpad umývadlo + WC',date:'2027-03-15',status:'plan',cost:'',note:'KG 110 v skladbe podlahy, spád 2 %.',p:[-2.5,.11,-2.7,-4.2,.11,-2.7,-4.2,.11,-.4]},
+ {id:'s5',kind:'route',type:'el',name:'Spálňa – zásuvky pri posteli',date:'2027-02-01',status:'plan',cost:'',note:'',p:[.19,.95,2.3,.19,.3,2.3,.19,.3,-2.2]},
+ {id:'s6',kind:'event',type:'ev',name:'Sanácia vlhkosti – západná stena',date:'2026-08-20',status:'done',cost:420,note:'Drenáž a sanačná omietka do výšky 1 m.',p:[-4.4,.8,1.0]},
+ {id:'s7',kind:'event',type:'ev',name:'Výmena stropných trámov',date:'2026-09-25',status:'done',cost:900,note:'',p:[-2.4,3.16,1.2]},
+ {id:'s8',kind:'event',type:'ev',name:'Prevetraná podlaha IGLU – kúpeľňa',date:'2027-03-01',status:'plan',cost:'',note:'',p:[-2.3,0,-1.5]},
+ ...[['o1','nb','Posteľ',[2.3,0,-1.4],[1.6,.5,2],0,'#8a6a4a'],['o2','nb','Skriňa',[4.08,0,1.6],[1.2,1.9,.6],-90,''],['o3','nb','Kuchynská linka',[-2.7,0,2.6],[2.4,.9,.6],180,''],['o4','nb','Stôl',[-2.2,0,1.0],[1.2,.75,.8],0,'#b08a5e'],
+   ['o5','vb','Vaňa',[-1.1,0,-2.52],[1.7,.6,.75],0,'#e8eef2'],['o6','vb','Umývadlo',[-2.5,0,-2.67],[.6,.85,.45],0,'#e8eef2'],['o7','vb','WC',[-3.6,0,-2.57],[.4,.8,.65],0,'#e8eef2'],['o8','vb','Bojler',[-4.17,1.2,-1.2],[.45,1,.45],90,'#e8eef2','cyl'],['o9','vb','Rozvádzač',[-.23,1.35,2.0],[.4,.5,.15],-90,'#d9dde0']]
+  .map(([id,type,name,p,sz,rot,color,shape])=>({id,kind:'obj',type,name,p,s:sz,rot,color,shape:shape||'box',date:'',status:'done',cost:'',note:''}))
+];
+
+/* ---------- state ---------- */
+const items=new Map(), objs=new Map();
+let meta={model:null,parts:{}}; // model:{name,ext,units,upax} ; null = ukážkový dom
+let samples=false, sel=null, selPart=null, selModel=false, tool='select', objPlace=null, draw=null, placing=false;
+const view={cut:Infinity,opa:1,thk:2,asOf:null,on:Object.fromEntries(Object.keys(TYPES).map(k=>[k,true]))};
+const undoS=[],redoS=[];
+
+/* ---------- three ---------- */
+const host=$('#view');
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.localClippingEnabled=true;
+renderer.setClearColor(0x1b2631);
+host.prepend(renderer.domElement);
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(48,1,.05,2000);
+camera.position.set(9,9,11);
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true;controls.zoomToCursor=true;controls.target.set(0,1.2,0);
+scene.add(new THREE.HemisphereLight(0xffffff,0x445566,1.6));
+const sun=new THREE.DirectionalLight(0xffffff,1.6);sun.position.set(6,12,8);scene.add(sun);
+const grid=new THREE.GridHelper(40,40,0x4d6070,0x2c3a46);grid.position.y=-.001;scene.add(grid);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(400,400).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({visible:false}));
+scene.add(ground);
+const clip=new THREE.Plane(new THREE.Vector3(0,-1,0),1e6);
+const modelWrap=new THREE.Group();scene.add(modelWrap);
+const itemsG=new THREE.Group();scene.add(itemsG);
+let modelRoot=null, modelMeshes=[], modelBox=new THREE.Box3(new THREE.Vector3(-5,0,-3.5),new THREE.Vector3(5,5.4,3.5));
+const sphG=new THREE.SphereGeometry(1,14,10), cylG=new THREE.CylinderGeometry(1,1,1,14,1);
+const UP=new THREE.Vector3(0,1,0);
+const ray=new THREE.Raycaster(), mv=new THREE.Vector2();
+
+function resize(){const r=host.getBoundingClientRect();renderer.setSize(r.width,r.height,false);camera.aspect=r.width/Math.max(r.height,1);camera.updateProjectionMatrix()}
+const ro=new ResizeObserver(resize);ro.observe(host);resize();
+
+/* ---------- ukážkový dom ---------- */
+function buildDemo(){
+  const g=new THREE.Group();
+  const M=(c,r=.95)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+  const stone=M(0xcdbfa6),floor=M(0x9c8f7c,1),wood=M(0x7a5534,.8),roof=M(0xa4472f,.8);
+  const box=(w,h,d,x,y,z,m)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);g.add(o);return o};
+  box(10,.2,7,0,-.1,0,floor);
+  const H=3.2;
+  function wall(x1,z1,x2,z2,t,ops=[]){
+    const ax=z1===z2,L=ax?Math.abs(x2-x1):Math.abs(z2-z1),s=ax?Math.min(x1,x2):Math.min(z1,z2);
+    const pc=(a,b,y0,y1)=>{if(b-a<.01||y1-y0<.01)return;const m=s+(a+b)/2,l=b-a,cy=(y0+y1)/2,h=y1-y0;ax?box(l,h,t,m,cy,z1,stone):box(t,h,l,x1,cy,m,stone)};
+    let c=0;ops.sort((a,b)=>a.at-b.at).forEach(o=>{const a=o.at-o.w/2,b=o.at+o.w/2;pc(c,a,0,H);pc(a,b,0,o.y0);pc(a,b,o.y1,H);c=b});pc(c,L,0,H);
+  }
+  wall(-5,3.2,5,3.2,.6,[{at:2.5,w:1.1,y0:.9,y1:2.1},{at:4,w:1,y0:0,y1:2.1},{at:7.5,w:1.2,y0:.9,y1:2.1}]);
+  wall(-5,-3.2,5,-3.2,.6,[{at:2.5,w:.7,y0:1.3,y1:2}]);
+  wall(-4.7,-2.9,-4.7,2.9,.6,[{at:4.4,w:1,y0:.9,y1:2.1}]);
+  wall(4.7,-2.9,4.7,2.9,.6,[{at:2.9,w:1.1,y0:.9,y1:2.1}]);
+  wall(0,-2.9,0,2.9,.3,[{at:3.9,w:.9,y0:0,y1:2.0}]);
+  wall(-4.4,0,-.15,0,.3,[{at:3.2,w:.8,y0:0,y1:2.0}]);
+  const v=new THREE.Mesh(new THREE.CylinderGeometry(2.125,2.125,5.8,32,1,true,Math.PI/2,Math.PI),new THREE.MeshStandardMaterial({color:0xd9ccb4,roughness:.95,side:THREE.DoubleSide}));
+  v.rotation.x=Math.PI/2;v.position.set(2.275,1.0,0);g.add(v);
+  [-3.6,-2.4,-1.2].forEach(x=>box(.18,.22,5.8,x,3.05,0,wood));
+  const a=Math.atan2(2.2,3.6),w=Math.hypot(3.6,2.2)+.3;
+  box(10.6,.12,w,0,4.3,1.8,roof).rotation.x=a;
+  box(10.6,.12,w,0,4.3,-1.8,roof).rotation.x=-a;
+  const sh=new THREE.Shape();sh.moveTo(-3.5,0);sh.lineTo(3.5,0);sh.lineTo(0,2.14);sh.closePath();
+  const gg=new THREE.ExtrudeGeometry(sh,{depth:.6,bevelEnabled:false});
+  [4.4,-5].forEach(x=>{const m=new THREE.Mesh(gg,stone);m.rotation.y=Math.PI/2;m.position.set(x,H,0);g.add(m)});
+  return g;
+}
+
+/* ---------- materiály modelu ---------- */
+function prep(root){
+  modelMeshes=[];let pk=0;
+  root.traverse(o=>{
+    if(!(o.isMesh||o.isPoints))return;
+    o.userData.pk='m'+(pk++);o.userData.t0={p:o.position.clone(),q:o.quaternion.clone(),s:o.scale.clone()};
+    modelMeshes.push(o);
+    if(o.isMesh&&o.geometry&&!o.geometry.attributes.normal)o.geometry.computeVertexNormals();
+    const arr=Array.isArray(o.material)?o.material:[o.material];
+    const nm=arr.map(m=>{m=m?m.clone():new THREE.MeshStandardMaterial({color:0xd8d0c2});if(o.isMesh)m.side=THREE.DoubleSide;m.clippingPlanes=[clip];m.userData.o=m.opacity??1;return m});
+    o.material=Array.isArray(o.material)?nm:nm[0];
+  });
+  applyOpa();applyParts();
+}
+function applyOpa(){
+  modelMeshes.forEach(o=>(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{
+    const op=(m.userData.o??1)*view.opa;m.transparent=op<.999;m.opacity=op;m.depthWrite=op>=.999;m.needsUpdate=true}));
+}
+function setModel(root,fit=true){
+  if(modelRoot){modelWrap.remove(modelRoot);modelRoot.traverse(o=>{o.geometry?.dispose?.()})}
+  modelRoot=root;modelWrap.add(root);prep(root);placeModel();if(fit)viewTo('iso');
+}
+function placeModel(){
+  if(!modelRoot)return;
+  const u=meta.model?{m:1,cm:.01,mm:.001,in:.0254}[meta.model.units||'m']:1;
+  const zUp=meta.model?.upax==='z';
+  modelRoot.position.set(0,0,0);modelRoot.rotation.set(zUp?-Math.PI/2:0,0,0);modelRoot.scale.setScalar(u);
+  modelRoot.updateMatrixWorld(true);
+  if(meta.model){const b=new THREE.Box3().setFromObject(modelRoot),c=b.getCenter(new THREE.Vector3());modelRoot.position.set(-c.x,-b.min.y,-c.z);modelRoot.updateMatrixWorld(true)}
+  modelBox=new THREE.Box3().setFromObject(modelRoot);
+  if(modelBox.isEmpty())modelBox.set(new THREE.Vector3(-5,0,-5),new THREE.Vector3(5,3,5));
+  const cut=$('#cut');cut.max=Math.ceil(modelBox.max.y*100)+5;
+  syncCut();
+}
+function syncCut(){
+  const c=$('#cut');const top=+c.max/100;
+  if(!isFinite(view.cut)||view.cut>=top){view.cut=Infinity;c.value=c.max;$('#cutO').textContent='vyp.'}
+  else{c.value=Math.round(view.cut*100);$('#cutO').textContent=fmt(view.cut,2)+' m'}
+  clip.constant=isFinite(view.cut)?view.cut:1e6;
+}
+
+/* ---------- načítanie modelu zo súboru ---------- */
+const EXTS=['glb','gltf','obj','stl','fbx','dae','ply'];
+async function parseModel(buf,ext){
+  const base=new THREE.MeshStandardMaterial({color:0xd8d0c2,roughness:.9});
+  const text=()=>new TextDecoder().decode(buf);
+  if(ext==='glb'||ext==='gltf'){const{GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');return new Promise((res,rej)=>new GLTFLoader().parse(buf,'',g=>res(g.scene),rej))}
+  if(ext==='obj'){const{OBJLoader}=await import('three/addons/loaders/OBJLoader.js');const o=new OBJLoader().parse(text());o.traverse(m=>{if(m.isMesh&&(!m.material||m.material.type==='MeshPhongMaterial'&&m.material.name===''))m.material=base});return o}
+  if(ext==='stl'){const{STLLoader}=await import('three/addons/loaders/STLLoader.js');const g=new STLLoader().parse(buf);return new THREE.Mesh(g,g.hasColors?new THREE.MeshStandardMaterial({vertexColors:true}):base)}
+  if(ext==='fbx'){const{FBXLoader}=await import('three/addons/loaders/FBXLoader.js');return new FBXLoader().parse(buf,'')}
+  if(ext==='dae'){const{ColladaLoader}=await import('three/addons/loaders/ColladaLoader.js');return new ColladaLoader().parse(text(),'').scene}
+  if(ext==='ply'){const{PLYLoader}=await import('three/addons/loaders/PLYLoader.js');const g=new PLYLoader().parse(buf);const vc=!!g.attributes.color;
+    if(!g.index){return new THREE.Points(g,new THREE.PointsMaterial({size:.015,vertexColors:vc,color:vc?0xffffff:0xd8d0c2}))}
+    g.computeVertexNormals();return new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:vc,color:vc?0xffffff:0xd8d0c2,roughness:.9}))}
+  throw new Error('Nepodporovaný formát');
+}
+function guessUnits(root){
+  const b=new THREE.Box3().setFromObject(root),s=b.getSize(new THREE.Vector3()),m=Math.max(s.x,s.y,s.z);
+  return m>800?'mm':m>80?'cm':'m';
+}
+async function importModel(file){
+  const ext=file.name.split('.').pop().toLowerCase();
+  if(!EXTS.includes(ext)){toast('Tento formát nepoznám. Použi GLB, OBJ, STL, FBX, DAE alebo PLY.');return}
+  $('#load').textContent='Načítavam '+file.name+'…';$('#load').hidden=false;
+  try{
+    const buf=await file.arrayBuffer();
+    const root=await parseModel(buf,ext);
+    if(samples){items.clear();samples=false;rebuildAll()}
+    meta={...meta,parts:{},model:{name:file.name,ext,units:guessUnits(root),upax:['stl','ply'].includes(ext)?'z':'y'}};
+    view.cut=Infinity;
+    setModel(root);syncModelCtl();
+    try{await idbPut('model',{name:file.name,ext,buf})}catch{toast('Model sa nepodarilo uložiť v prehliadači – po obnovení ho naimportuj znova.')}
+    putMeta();banner();refreshUI();
+    toast(`Model načítaný. Jednotky odhadnuté ako „${meta.model.units}“ – ak nesedia, vyber model v Exploreri a zmeň ich.`);
+  }catch(e){console.error(e);toast('Model sa nepodarilo načítať: '+(e.message||e))}
+  $('#load').hidden=true;
+}
+function syncModelCtl(){}
+
+/* ---------- IndexedDB (model ostáva v prehliadači) ---------- */
+function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('dom3d',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function idbPut(k,v){const d=await idb();return new Promise((res,rej)=>{const t=d.transaction('f','readwrite');t.objectStore('f').put(v,k);t.oncomplete=res;t.onerror=()=>rej(t.error)})}
+async function idbGet(k){const d=await idb();return new Promise((res,rej)=>{const q=d.transaction('f').objectStore('f').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})}
+
+/* ---------- 3D objekty položiek ---------- */
+const P3=it=>{const a=[];for(let i=0;i+2<it.p.length;i+=3)a.push(new THREE.Vector3(it.p[i],it.p[i+1],it.p[i+2]));return a};
+const len=it=>{const p=P3(it);let s=0;for(let i=1;i<p.length;i++)s+=p[i].distanceTo(p[i-1]);return s};
+function routeMesh(pts,type,plan,hl){
+  const g=new THREE.Group(),t=TYPES[type],r=t.r*view.thk;
+  const mat=new THREE.MeshStandardMaterial({color:t.c,roughness:.45,metalness:.1,emissive:hl?0xffffff:t.c,emissiveIntensity:hl?.45:.18,transparent:plan,opacity:plan?.45:1});
+  const o0=pts[0]?pts[0].clone():new THREE.Vector3(),L=pts.map(p=>p.clone().sub(o0));g.position.copy(o0);
+  L.forEach((p,i)=>{const s=new THREE.Mesh(sphG,mat);s.scale.setScalar(r*1.15);s.position.copy(p);g.add(s);
+    if(i){const a=L[i-1],l=a.distanceTo(p);if(l<1e-4)return;const c=new THREE.Mesh(cylG,mat);c.scale.set(r,l,r);c.position.copy(a).add(p).multiplyScalar(.5);c.quaternion.setFromUnitVectors(UP,p.clone().sub(a).normalize());g.add(c)}});
+  return g;
+}
+function pinMesh(p,plan,hl){
+  const g=new THREE.Group(),c=TYPES.ev.c;
+  const mat=new THREE.MeshStandardMaterial({color:c,emissive:hl?0xffffff:c,emissiveIntensity:hl?.5:.25,transparent:plan,opacity:plan?.5:1});
+  const st=new THREE.Mesh(cylG,mat);st.scale.set(.012,.45,.012);st.position.set(0,.225,0);
+  const hd=new THREE.Mesh(sphG,mat);hd.scale.setScalar(.09);hd.position.set(0,.5,0);
+  const bs=new THREE.Mesh(sphG,mat);bs.scale.setScalar(.03);
+  g.add(st,hd,bs);g.position.copy(p);return g;
+}
+const boxG=new THREE.BoxGeometry(1,1,1).translate(0,.5,0), cylO=new THREE.CylinderGeometry(.5,.5,1,28).translate(0,.5,0);
+const boxE=new THREE.EdgesGeometry(boxG), cylE=new THREE.EdgesGeometry(cylO,30);
+function objMesh(it,hl,ghost){
+  const g=new THREE.Group(),cyl=it.shape==='cyl';
+  const op=ghost?.6:(it.status==='plan'?.5:1)*view.opa;
+  const mat=new THREE.MeshStandardMaterial({color:it.color||TYPES[it.type].c,roughness:.8,transparent:op<.999,opacity:op,depthWrite:op>=.999,emissive:hl?0x3d9bff:0x000000,emissiveIntensity:hl?.35:0,clippingPlanes:[clip]});
+  const ln=new THREE.LineSegments(cyl?cylE:boxE,new THREE.LineBasicMaterial({color:hl?0x3d9bff:0x000000,transparent:true,opacity:hl?1:.35,clippingPlanes:[clip]}));
+  g.add(new THREE.Mesh(cyl?cylO:boxG,mat),ln);
+  const sz=it.s||[1,1,1];g.scale.set(sz[0],sz[1],sz[2]);g.position.set(it.p[0],it.p[1],it.p[2]);const D=Math.PI/180;g.rotation.set((it.rx||0)*D,(it.rot||0)*D,(it.rz||0)*D);
+  return g;
+}
+function rebuildObj(id){
+  const old=objs.get(id);if(old){itemsG.remove(old);objs.delete(id)}
+  const it=items.get(id);if(!it)return;
+  const o=it.kind==='obj'?objMesh(it,sel===id):it.kind==='event'?pinMesh(P3(it)[0],it.status==='plan',sel===id):routeMesh(P3(it),it.type,it.status==='plan',sel===id);
+  o.traverse(x=>x.userData.id=id);objs.set(id,o);itemsG.add(o);
+}
+function rebuildAll(){[...objs.keys()].forEach(id=>{itemsG.remove(objs.get(id));objs.delete(id)});items.forEach((_,id)=>rebuildObj(id));applyVis()}
+const visible=it=>view.on[it.type]&&!it.hide&&(!view.asOf||!it.date||it.date<=view.asOf);
+function applyVis(){items.forEach((it,id)=>{const o=objs.get(id);if(o)o.visible=visible(it)});applyParts()}
+const partCat=m=>meta.parts?.[m.userData.pk]?.cat||'st';
+function applyParts(){modelMeshes.forEach(m=>{const pp=meta.parts?.[m.userData.pk];m.visible=view.model!==false&&!pp?.hidden&&!!view.on[pp?.cat||'st'];
+  if(tc?.dragging&&tc.object===m)return;
+  const t=pp?.t,t0=m.userData.t0;if(t){m.position.fromArray(t.p);m.quaternion.fromArray(t.q);m.scale.fromArray(t.s)}else if(t0){m.position.copy(t0.p);m.quaternion.copy(t0.q);m.scale.copy(t0.s)}})}
+function highlightPart(){modelMeshes.forEach(o=>(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{if(!m.emissive)return;
+  if(m.userData.e0===undefined){m.userData.e0=m.emissive.getHex();m.userData.ei=m.emissiveIntensity}
+  const on=o.userData.pk===selPart;m.emissive.setHex(on?0x3d9bff:m.userData.e0);m.emissiveIntensity=on?.4:m.userData.ei}))}
+function objSurf(excl){const a=[];objs.forEach((o,id)=>{if(items.get(id)?.kind==='obj'&&o.visible&&id!==excl)o.traverse(x=>x.isMesh&&a.push(x))});return a}
+const surf=excl=>[...modelMeshes.filter(m=>m.isMesh&&m.visible),...objSurf(excl)];
+
+/* ---------- ukladanie ---------- */
+const LS='dom3d.v1';
+let db=null,dbReady=false;
+function saveLocal(){try{localStorage.setItem(LS,JSON.stringify({items:[...items.values()],meta,samples}))}catch{}}
+function loadLocal(){try{return JSON.parse(localStorage.getItem(LS)||'null')}catch{return null}}
+function setSave(t){$('#save').textContent=t}
+async function putItem(it){saveLocal();if(db&&dbReady){try{setSave('Ukladám…');await db.doc('items/'+it.id).set(it);setSave('Uložené')}catch(e){setSave('Uložené len v prehliadači')}}else setSave(db===null&&dbTried?'Uložené v prehliadači':'Uložené')}
+async function delItem(id){saveLocal();if(db&&dbReady){try{await db.doc('items/'+id).delete()}catch{}}}
+async function putMeta(){saveLocal();if(db&&dbReady){try{await db.doc('meta/main').set({model:meta.model||null,parts:meta.parts||{}})}catch{}}}
+function adoptSamples(){if(!samples)return;samples=false;items.forEach(it=>putItem(it));banner()}
+
+/* ---------- zmeny + späť ---------- */
+function apply(after,before){
+  if(after){after.updated=Date.now();items.set(after.id,after);rebuildObj(after.id);putItem(after)}
+  else if(before){items.delete(before.id);rebuildObj(before.id);delItem(before.id);if(sel===before.id)sel=null}
+  applyVis();refreshUI();
+}
+function commit(before,after){adoptSamples();undoS.push({b:before&&clone(before),a:after&&clone(after)});redoS.length=0;apply(after&&clone(after),before)}
+function setParts(p){meta.parts=clone(p||{});applyVis();highlightPart();putMeta();refreshUI()}
+function commitParts(np){adoptSamples();undoS.push({m:1,b:clone(meta.parts||{}),a:clone(np)});redoS.length=0;setParts(np)}
+function undo(){const o=undoS.pop();if(!o)return toast('Nie je čo vrátiť');redoS.push(o);if(o.m)return setParts(o.b);apply(o.b&&clone(o.b),o.a)}
+function redo(){const o=redoS.pop();if(!o)return;undoS.push(o);if(o.m)return setParts(o.a);apply(o.a&&clone(o.a),o.b)}
+
+/* ---------- výber a kamera ---------- */
+function selectPart(pk,fly){
+  const prev=sel;sel=null;selModel=false;if(prev)rebuildObj(prev);selPart=pk;highlightPart();applyVis();renderDet();renderLog();renderLayers();attachGizmo();
+  if(fly&&!walk){const m=modelMeshes.find(x=>x.userData.pk===pk);if(m){const b=new THREE.Box3().setFromObject(m),c=b.getCenter(new THREE.Vector3()),s=b.getSize(new THREE.Vector3()).length();flyTo(c,Math.max(s*1.2,3))}}
+}
+function selectModel(){const prev=sel;sel=null;if(prev)rebuildObj(prev);selPart=null;highlightPart();selModel=true;applyVis();renderDet();renderLayers();attachGizmo()}
+function select(id,fly){
+  if(selPart){selPart=null;highlightPart()}
+  selModel=false;
+  const prev=sel;sel=id;[prev,id].forEach(x=>x&&rebuildObj(x));applyVis();
+  renderDet();renderLog();renderLayers();attachGizmo();
+  if(id&&fly&&!walk){const o=objs.get(id);if(o){const b=new THREE.Box3().setFromObject(o),c=b.getCenter(new THREE.Vector3()),s=b.getSize(new THREE.Vector3()).length();flyTo(c,Math.max(s*1.8,3))}}
+}
+let fly=null;
+function flyTo(target,dist,dir){
+  dir=dir||camera.position.clone().sub(controls.target).normalize();
+  fly={t0:performance.now(),ft:controls.target.clone(),fp:camera.position.clone(),tt:target.clone(),tp:target.clone().addScaledVector(dir,dist)};
+  if(matchMedia('(prefers-reduced-motion:reduce)').matches){controls.target.copy(fly.tt);camera.position.copy(fly.tp);fly=null}
+}
+function viewTo(v){
+  const c=modelBox.getCenter(new THREE.Vector3()),s=modelBox.getSize(new THREE.Vector3()),d=Math.max(s.x,s.y,s.z)*1.5+2;
+  const dir={iso:new THREE.Vector3(.75,.8,1),top:new THREE.Vector3(0,1,.0001),front:new THREE.Vector3(0,.12,1),fit:null}[v];
+  flyTo(c,d,dir?dir.normalize():null);
+}
+
+/* ---------- interakcia v 3D ---------- */
+function setRay(e){const r=renderer.domElement.getBoundingClientRect();mv.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(mv,camera)}
+function hit(e,off){
+  setRay(e);
+  const hs=ray.intersectObjects([...surf(),ground],false).filter(h=>h.object===ground||h.point.y<=view.cut+1e-3);
+  if(!hs.length)return null;
+  const h=hs[0];let n=h.face?h.face.normal.clone().transformDirection(h.object.matrixWorld):UP.clone();
+  if(n.dot(ray.ray.direction)>0)n.negate();
+  return h.point.clone().addScaledVector(n,off);
+}
+const off=()=>TYPES[draw.type].r*view.thk+.006;
+function snap(a,p){const d=p.clone().sub(a),ax=['x','y','z'].reduce((m,k)=>Math.abs(d[k])>Math.abs(d[m])?k:m,'x');const q=a.clone();q[ax]=p[ax];return q}
+const round=p=>[+p.x.toFixed(3),+p.y.toFixed(3),+p.z.toFixed(3)];
+let preview=null,cursor=null;
+function clearPreview(){if(preview){scene.remove(preview);preview=null}if(cursor){scene.remove(cursor);cursor=null}}
+function onMove(e){
+  if(objPlace){placeHit(e);return}
+  if(!draw&&!placing)return;
+  const p0=hit(e,draw?off():0);
+  if(!cursor){cursor=new THREE.Mesh(sphG,new THREE.MeshBasicMaterial({color:draw?TYPES[draw.type].c:TYPES.ev.c,depthTest:false}));cursor.renderOrder=9;scene.add(cursor)}
+  if(!p0){cursor.visible=false;return}
+  let p=p0;
+  if(draw&&draw.pts.length&&$('#ortho').checked!==e.shiftKey)p=snap(draw.pts.at(-1),p0);
+  cursor.visible=true;cursor.position.copy(p);cursor.scale.setScalar(Math.max(.03,(draw?TYPES[draw.type].r*view.thk:.03)*1.6));
+  if(draw&&draw.pts.length){
+    if(preview)scene.remove(preview);
+    preview=new THREE.Line(new THREE.BufferGeometry().setFromPoints([draw.pts.at(-1),p]),new THREE.LineBasicMaterial({color:TYPES[draw.type].c,depthTest:false}));
+    preview.renderOrder=9;scene.add(preview);
+    hud(draw.pts.at(-1).distanceTo(p));
+  }
+}
+function onClick(e){
+  if(objPlace){if(placeHit(e))finishPlace();return}
+  if(walkPick&&!draw){const p=floorAt(e);if(p)standAt(p);return}
+  if(draw){
+    const p0=hit(e,off());if(!p0)return;
+    let p=p0;if(draw.pts.length&&$('#ortho').checked!==e.shiftKey)p=snap(draw.pts.at(-1),p0);
+    draw.pts.push(p);drawRefresh();return;
+  }
+  if(placing){
+    const p=hit(e,0);if(!p)return;
+    placing=false;clearPreview();hud();
+    const it={id:uid(),kind:'event',type:'ev',name:'Oprava',date:TODAY,status:'done',cost:'',note:'',p:round(p)};
+    commit(null,it);select(it.id);setTimeout(()=>$('#d-name')?.select(),50);return;
+  }
+  setRay(e);
+  const tg=[];objs.forEach(o=>{if(o.visible)o.traverse(x=>x.isMesh&&tg.push(x))});
+  if(view.opa>.95)tg.push(...modelMeshes.filter(m=>m.isMesh&&m.visible));
+  const hs=ray.intersectObjects(tg,false).filter(h=>(h.object.userData.id&&items.get(h.object.userData.id)?.kind!=='obj')||h.point.y<=view.cut+1e-3);
+  const o=hs[0]?.object;
+  if(o&&!o.userData.id&&o.userData.pk)return selectPart(o.userData.pk);
+  select(o?.userData.id||null);
+}
+let down=null;
+const cv=renderer.domElement;
+cv.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY,lx:e.clientX,ly:e.clientY,b:e.button}});
+cv.addEventListener('pointerup',e=>{if(!down)return;const m=Math.hypot(e.clientX-down.x,e.clientY-down.y),b=down.b,gz=down.gz;down=null;if(m<6&&b===0&&!gz)onClick(e)});
+cv.addEventListener('pointermove',onMove);
+cv.addEventListener('dblclick',e=>{if(draw)return finish();if(walk){const p=floorAt(e);if(p)standAt(p)}});
+
+/* ---------- pohyb: WASD + prechádzka ---------- */
+const keys=new Set(), MOVEK=['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight'];
+let walk=null, walkPick=false;
+const EYE=1.65;
+const solid=()=>modelMeshes.filter(m=>m.isMesh&&m.visible);
+function castFrom(o,d,far,withGround,list){
+  const r=new THREE.Raycaster(o,d,0,far);
+  list=list||surf();
+  return r.intersectObjects(withGround?[...list,ground]:list,false).filter(h=>h.object===ground||h.point.y<=view.cut+1e-3)[0]||null;
+}
+const DOWN=new THREE.Vector3(0,-1,0);
+function floorBelow(p,list){const h=castFrom(new THREE.Vector3(p.x,p.y,p.z),DOWN,50,true,list||solid());return h?h.point.y:null}
+function floorAt(e){
+  setRay(e);
+  const h=ray.intersectObjects([...surf(),ground],false).filter(h=>h.object===ground||h.point.y<=view.cut+1e-3)[0];
+  if(!h)return null;
+  let n=h.face?h.face.normal.clone().transformDirection(h.object.matrixWorld):UP.clone();
+  if(n.dot(ray.ray.direction)>0)n.negate();
+  if(n.y>.6)return h.point.clone();
+  n.y=0;n.normalize();
+  const p=h.point.clone().addScaledVector(n,.45);
+  const fy=floorBelow(p);if(fy!==null)p.y=fy;
+  return p;
+}
+function applyLook(){camera.rotation.order='YXZ';camera.rotation.set(walk.pitch,walk.yaw,0)}
+function enterWalk(){cancelDraw();placing=false;walkPick=true;hud()}
+function standAt(p){
+  if(!walk)walk={saved:{pos:camera.position.clone(),tgt:controls.target.clone()},yaw:0,pitch:-.05};
+  const d=p.clone().sub(camera.position);d.y=0;
+  if(d.lengthSq()>1e-4)walk.yaw=Math.atan2(-d.x,-d.z);
+  walkPick=false;fly=null;controls.enabled=false;
+  camera.position.set(p.x,p.y+EYE,p.z);applyLook();
+  $('#pad').classList.add('on');$('#banner').hidden=true;$('#walkBtn span').textContent='Ukončiť';$('#walkBtn').classList.add('on');hud();
+}
+function exitWalk(restore=true){
+  if(walkPick){walkPick=false;hud()}
+  if(!walk)return;
+  const s=walk.saved;walk=null;
+  camera.rotation.order='XYZ';
+  if(restore){camera.position.copy(s.pos);controls.target.copy(s.tgt)}
+  controls.enabled=true;camera.lookAt(controls.target);controls.update();
+  $('#pad').classList.remove('on');$('#walkBtn span').textContent='Prechádzka';$('#walkBtn').classList.remove('on');hud();banner();
+}
+function move(dt){
+  if(!keys.size)return;
+  const k=c=>keys.has(c)?1:0;
+  const f=k('KeyW')+k('ArrowUp')-k('KeyS')-k('ArrowDown'), r=k('KeyD')+k('ArrowRight')-k('KeyA')-k('ArrowLeft'), u=k('KeyE')-k('KeyQ');
+  const fast=k('ShiftLeft')||k('ShiftRight')?2.5:1;
+  if(!f&&!r&&!u)return;
+  const fw=new THREE.Vector3();camera.getWorldDirection(fw);fw.y=0;
+  if(fw.lengthSq()<1e-8)fw.set(0,0,-1);fw.normalize();
+  const rt=new THREE.Vector3().crossVectors(fw,UP).normalize();
+  const d=fw.multiplyScalar(f).add(rt.multiplyScalar(r));
+  if(walk){
+    const sp=1.5*fast*dt;
+    if(d.lengthSq()){d.normalize();
+      const chest=camera.position.clone();chest.y-=.5;
+      if(!castFrom(chest,d,.35+sp))camera.position.addScaledVector(d,sp);
+      if(!u){const fy=floorBelow({x:camera.position.x,y:camera.position.y-1.0,z:camera.position.z});if(fy!==null)camera.position.y=fy+EYE}
+    }
+    if(u)camera.position.y+=u*1.2*fast*dt;
+    return;
+  }
+  fly=null;
+  const sp=Math.max(1,camera.position.distanceTo(controls.target))*.6*fast*dt;
+  if(d.lengthSq())d.normalize().multiplyScalar(sp);
+  d.y+=u*sp;
+  camera.position.add(d);controls.target.add(d);
+}
+addEventListener('keydown',e=>{
+  if(e.target.closest('input,textarea,select')||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(MOVEK.includes(e.code)){keys.add(e.code);if(e.code.startsWith('Arrow'))e.preventDefault()}
+});
+addEventListener('keyup',e=>keys.delete(e.code));
+addEventListener('blur',()=>keys.clear());
+$('#pad').addEventListener('pointerdown',e=>{const b=e.target.closest('button');if(!b)return;e.preventDefault();b.setPointerCapture?.(e.pointerId);keys.add(b.dataset.k)});
+['pointerup','pointercancel','lostpointercapture'].forEach(t=>$('#pad').addEventListener(t,e=>{const b=e.target.closest('button');if(b)keys.delete(b.dataset.k)}));
+$('#pad').addEventListener('contextmenu',e=>e.preventDefault());
+const ptrs=new Set();
+cv.addEventListener('pointerdown',e=>ptrs.add(e.pointerId));
+['pointerup','pointercancel','pointerleave'].forEach(t=>cv.addEventListener(t,e=>ptrs.delete(e.pointerId)));
+function gameMode(){controls.enableRotate=!$('#game').checked}
+$('#game').addEventListener('change',gameMode);
+cv.addEventListener('pointermove',e=>{
+  if(!down||down.b!==0||ptrs.size>1||down.gz||tc.dragging)return;
+  const dx=e.clientX-down.lx,dy=e.clientY-down.ly;down.lx=e.clientX;down.ly=e.clientY;
+  if(walk){walk.yaw-=dx*.0045;walk.pitch=Math.max(-1.45,Math.min(1.45,walk.pitch-dy*.0045));applyLook();return}
+  if(!$('#game').checked)return;
+  fly=null;
+  const dir=controls.target.clone().sub(camera.position),dist=Math.max(dir.length(),.5);dir.normalize();
+  let yaw=Math.atan2(-dir.x,-dir.z),pitch=Math.asin(Math.max(-1,Math.min(1,dir.y)));
+  yaw-=dx*.0045;pitch=Math.max(-1.5,Math.min(1.5,pitch-dy*.0045));
+  const nd=new THREE.Vector3(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch));
+  controls.target.copy(camera.position).addScaledVector(nd,dist);
+});
+
+/* ---------- gizmo (posun / mierka / otočenie) ---------- */
+var tc=new TransformControls(camera,cv);tc.size=.9;scene.add(tc);
+tc.addEventListener('dragging-changed',e=>{controls.enabled=!e.value&&!walk;if(!e.value)gizmoCommit()});
+tc.addEventListener('mouseDown',()=>{if(down)down.gz=true});
+function snapCfg(){const t=+$('#snapT').value,r=+$('#snapR').value;tc.setTranslationSnap(t||null);tc.setRotationSnap(r?r*Math.PI/180:null);tc.setScaleSnap(t||null)}
+$('#snapT').addEventListener('change',snapCfg);$('#snapR').addEventListener('change',snapCfg);snapCfg();
+function attachGizmo(){
+  tc.detach();
+  if(tool==='select'||draw||objPlace||placing)return;
+  if(selPart&&!sel){const m=modelMeshes.find(x=>x.userData.pk===selPart);if(m&&m.visible&&m.isMesh!==undefined){tc.setMode(tool);tc.setSpace(tool==='translate'?'world':'local');tc.attach(m)}return}
+  if(!sel)return;
+  const it=items.get(sel),o=objs.get(sel);if(!it||!o||!o.visible)return;
+  const m=it.kind==='obj'?tool:'translate';
+  tc.setMode(m);tc.setSpace(m==='translate'?'world':'local');tc.attach(o);
+}
+function gizmoCommit(){
+  const o=tc.object;
+  if(o?.userData.pk){const pk=o.userData.pk,np=clone(meta.parts||{}),r=a=>a.map(v=>+v.toFixed(5));
+    const t={p:r(o.position.toArray()),q:r(o.quaternion.toArray()),s:r(o.scale.toArray())};
+    if(JSON.stringify(t)===JSON.stringify(np[pk]?.t))return;np[pk]={...np[pk],t};return commitParts(np)}
+  const id=o?.userData.id,it=id&&items.get(id);if(!it)return;
+  const a=clone(it);
+  if(it.kind==='obj'){const D=180/Math.PI;a.p=round(o.position);a.s=[o.scale.x,o.scale.y,o.scale.z].map(v=>+Math.max(.01,Math.abs(v)).toFixed(3));
+    a.rx=+(o.rotation.x*D).toFixed(1);a.rot=+(o.rotation.y*D).toFixed(1);a.rz=+(o.rotation.z*D).toFixed(1)}
+  else{const p0=P3(it)[0],d=o.position.clone().sub(p0);if(d.lengthSq()<1e-10)return;const dd=[d.x,d.y,d.z];a.p=it.p.map((v,i)=>+(v+dd[i%3]).toFixed(3))}
+  if(JSON.stringify(a)===JSON.stringify(it))return;
+  commit(it,a);
+}
+function setTool(t){tool=t;document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));attachGizmo()}
+$('#toolsR').addEventListener('click',e=>{const b=e.target.closest('[data-tool]');if(b)setTool(b.dataset.tool)});
+function dupSel(){
+  const it=sel&&items.get(sel);if(!it)return;
+  const c=clone(it);c.id=uid();delete c.updated;const st=+$('#snapT').value||.25,dx=Math.max(st,.25);
+  if(c.kind==='obj')c.p[0]=+(c.p[0]+dx).toFixed(3);else c.p=c.p.map((v,i)=>i%3===0?+(v+dx).toFixed(3):v);
+  commit(null,c);select(c.id);toast('Duplikované');
+}
+function focusSel(){if(sel)select(sel,true);else if(selPart)selectPart(selPart,true);else viewTo('fit')}
+
+/* ---------- objekty: umiestnenie ---------- */
+function newObj(pr){return{id:uid(),kind:'obj',type:pr.c,name:pr.n,shape:pr.sh,s:[...pr.s],p:[0,0,0],rot:0,color:'',wall:pr.w,date:'',status:'done',cost:'',note:''}}
+function startPlace(it,isNew){
+  cancelDraw();placing=false;if(walkPick){walkPick=false}cancelPlace();tc.detach();$('#toolbox').classList.remove('open');
+  objPlace={it:clone(it),isNew,before:isNew?null:clone(items.get(it.id)),ghost:null};
+  objPlace.ghost=objMesh(objPlace.it,true,true);objPlace.ghost.visible=!isNew;scene.add(objPlace.ghost);
+  if(!isNew){const o=objs.get(it.id);if(o)o.visible=false}
+  hud();
+}
+function cancelPlace(){if(!objPlace)return;scene.remove(objPlace.ghost);const id=objPlace.it.id;objPlace=null;applyVis();hud()}
+function placeHit(e){
+  setRay(e);const it=objPlace.it,sz=it.s;
+  const h=ray.intersectObjects([...surf(it.id),ground],false).filter(h=>h.object===ground||h.point.y<=view.cut+1e-3)[0];
+  if(!h)return false;
+  let n=h.face?h.face.normal.clone().transformDirection(h.object.matrixWorld):UP.clone();
+  if(n.dot(ray.ray.direction)>0)n.negate();
+  const p=h.point.clone();
+  if(n.y>.6){}
+  else if(n.y<-.6){p.y-=sz[1]}
+  else{n.y=0;n.normalize();it.rot=Math.round(Math.atan2(n.x,n.z)*180/Math.PI);p.addScaledVector(n,sz[2]/2+.003);
+    if(it.wall)p.y-=sz[1]/2;else{const fy=floorBelow({x:p.x,y:p.y+.01,z:p.z},[...solid(),...objSurf(it.id)]);if(fy!==null)p.y=fy}}
+  const t=+$('#snapT').value;
+  if(t){const wallHit=Math.abs(n.y)<=.6;if(!wallHit||Math.abs(n.x)<Math.abs(n.z))p.x=Math.round(p.x/t)*t;if(!wallHit||Math.abs(n.z)<=Math.abs(n.x))p.z=Math.round(p.z/t)*t;if(it.wall)p.y=Math.round(p.y/t)*t}
+  it.p=round(p);
+  const g=objPlace.ghost;g.visible=true;g.position.set(...it.p);g.rotation.y=it.rot*Math.PI/180;
+  return true;
+}
+function rotPlace(){if(!objPlace)return;const it=objPlace.it;it.rot=((it.rot||0)+90)%360;objPlace.ghost.rotation.y=it.rot*Math.PI/180}
+function finishPlace(){const{it,isNew,before,ghost}=objPlace;scene.remove(ghost);objPlace=null;delete it.updated;commit(isNew?null:before,it);select(it.id);hud()}
+$('#catalog').innerHTML=OBJ_T.map(c=>`<h3><i style="background:${TYPES[c].c}"></i>${esc(TYPES[c].n)}</h3><div>${PRESETS.map((p,i)=>p.c===c?`<button data-pre="${i}" class="${p.sh}" title="${p.s.map(v=>Math.round(v*100)).join(' × ')} cm"><i style="background:${TYPES[c].c}"></i>${esc(p.n)}</button>`:'').join('')}</div>`).join('');
+const fold=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+$('#tbSearch').addEventListener('input',e=>{const q=fold(e.target.value.trim());document.querySelectorAll('#toolbox button').forEach(b=>b.hidden=!!q&&!fold(b.textContent).includes(q))});
+$('#tbBox').addEventListener('click',()=>{if(matchMedia('(max-width:1100px)').matches)$('#toolbox').classList.toggle('open');else document.querySelector('.app').classList.toggle('notb')});
+$('#tbClose').addEventListener('click',()=>{$('#toolbox').classList.remove('open');document.querySelector('.app').classList.add('notb')});
+$('#catalog').addEventListener('click',e=>{const i=e.target.dataset.pre;if(i!==undefined)startPlace(newObj(PRESETS[+i]),true)});
+
+/* ---------- kreslenie ---------- */
+function startDraw(type,target){
+  cancelDraw(true);cancelPlace();placing=false;tc.detach();
+  const t=target?items.get(target):null;
+  draw={type:t?t.type:type,pts:t?P3(t):[],target:target||null,obj:null};
+  if(t){const o=objs.get(target);if(o)o.visible=false}
+  drawRefresh();
+}
+function drawRefresh(){
+  if(draw.obj)scene.remove(draw.obj);
+  draw.obj=draw.pts.length?routeMesh(draw.pts,draw.type,false,false):null;
+  if(draw.obj)scene.add(draw.obj);
+  hud();
+}
+function hud(seg){
+  const h=$('#hud');
+  if(objPlace){h.style.setProperty('--c',TYPES[objPlace.it.type].c);h.innerHTML=`<b>${esc(objPlace.it.name)}</b><small>Klikni na podlahu alebo stenu · R otočí</small><button id="hr">↻ 90°</button><button id="hp">Zrušiť</button>`;h.classList.add('on');return}
+  if(placing){h.style.setProperty('--c',TYPES.ev.c);h.innerHTML='<b>Nová značka opravy</b><small>Klikni na miesto v modeli</small><button id="hx">Zrušiť</button>';h.classList.add('on');return}
+  if(!draw&&walkPick){h.style.setProperty('--c','#00a86b');h.innerHTML='<b>Prechádzka</b><small>Klikni do miestnosti, kam sa chceš postaviť</small><button id="hw">Zrušiť</button>';h.classList.add('on');return}
+  if(!draw&&walk){h.style.setProperty('--c','#00a86b');h.innerHTML='<b>Prechádzka</b><small>WASD chôdza · ťahaj = rozhliadanie · dvojklik na podlahu = presun · Q/E poschodie</small><button id="hw">Koniec</button>';h.classList.add('on');return}
+  if(!draw){h.classList.remove('on');return}
+  let L=0;for(let i=1;i<draw.pts.length;i++)L+=draw.pts[i].distanceTo(draw.pts[i-1]);
+  h.style.setProperty('--c',TYPES[draw.type].c);
+  h.innerHTML=`<b>${esc(TYPES[draw.type].n)}</b><span>${draw.pts.length} bodov · ${fmt(L,2)} m${seg?` <small>(+${fmt(seg,2)} m)</small>`:''}</span><small>${draw.pts.length?'Klikaj ďalej, Enter ukončí':'Klikni na začiatok trasy'}</small><button id="hb">↶ Bod</button><button id="hx">Zrušiť</button><button id="hk" class="ok">Hotovo</button>`;
+  h.classList.add('on');
+}
+$('#hud').addEventListener('click',e=>{const id=e.target.id;if(id==='hw')return exitWalk();if(id==='hp')return cancelPlace();if(id==='hr')return rotPlace();if(id==='hx'){placing?(placing=false,clearPreview(),hud()):cancelDraw()}if(id==='hb')backPt();if(id==='hk')finish()});
+function backPt(){if(!draw)return;draw.pts.pop();drawRefresh();if(preview){scene.remove(preview);preview=null}}
+function cancelDraw(silent){
+  if(!draw)return;if(draw.obj)scene.remove(draw.obj);
+  const t=draw.target;draw=null;clearPreview();hud();if(t)applyVis();
+}
+function finish(){
+  if(!draw)return;
+  const pts=draw.pts.filter((p,i,a)=>!i||p.distanceTo(a[i-1])>.005);
+  if(pts.length<2){toast('Trasa potrebuje aspoň 2 body');return}
+  const flat=pts.flatMap(round);
+  const {type,target}=draw;cancelDraw();
+  if(target){const b=items.get(target);commit(b,{...clone(b),p:flat});select(target)}
+  else{
+    const n=[...items.values()].filter(i=>i.type===type).length+1;
+    const it={id:uid(),kind:'route',type,name:`${TYPES[type].n} ${n}`,date:TODAY,status:'done',cost:'',note:'',p:flat};
+    commit(null,it);select(it.id);toast(`Trasa uložená – ${fmt(len(it),2)} m. Pomenuj ju v Detaile.`);
+  }
+}
+addEventListener('keydown',e=>{
+  if(e.target.closest('input,textarea,select'))return;
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo();return}
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){e.preventDefault();redo();return}
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'){e.preventDefault();if(!draw)dupSel();return}
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  if(!draw&&'1234'.includes(e.key)&&e.key.length===1){setTool(['select','translate','scale','rotate'][+e.key-1]);return}
+  if((e.key==='f'||e.key==='F')&&!draw){focusSel();return}
+  if(e.key==='Escape'&&objPlace){cancelPlace();return}
+  if((e.key==='r'||e.key==='R')&&!draw){if(objPlace)return rotPlace();const it=sel&&items.get(sel);if(it?.kind==='obj')return commit(it,{...clone(it),rot:((it.rot||0)+90)%360})}
+  if((e.key==='Delete'||(e.key==='Backspace'&&!draw))&&!draw&&sel){e.preventDefault();const it=items.get(sel);if(it){commit(it,null);sel=null;renderDet();toast('Zmazané – Späť to vráti.')}return}
+  if(e.key==='Escape'){if(walk||walkPick){if(!draw){exitWalk();return}}if(placing){placing=false;clearPreview();hud()}else if(draw)cancelDraw();else{select(null);selModel=false;renderDet()}}
+  if(!draw)return;
+  if(e.key==='Enter')finish();
+  if(e.key==='Backspace'){e.preventDefault();backPt()}
+});
+
+/* ---------- UI ---------- */
+function tab(t){if(t==='det')return;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t))}
+document.querySelector('.tabs').addEventListener('click',e=>{const t=e.target.dataset.t;if(t)tab(t)});
+
+$('#tools').innerHTML=ROUTE_T.map(k=>`<button data-draw="${k}" title="Nakresliť: ${esc(TYPES[k].n)}"><i style="background:${TYPES[k].c}"></i>${esc(TYPES[k].n)}</button>`).join('')+`<button data-pin="1"><i style="background:${TYPES.ev.c};height:12px;width:12px;border-radius:50%"></i>Značka opravy</button>`;
+document.querySelector('[data-pin].tb').addEventListener('click',()=>{cancelDraw();cancelPlace();tc.detach();placing=true;hud()});
+$('#tools').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  $('#toolbox').classList.remove('open');tc.detach();
+  if(b.dataset.draw)startDraw(b.dataset.draw);
+  if(b.dataset.pin){cancelDraw();cancelPlace();placing=true;hud()}
+});
+document.querySelector('.views').addEventListener('click',e=>{const v=e.target.dataset.v;if(!v)return;if(walk)exitWalk(false);viewTo(v)});
+$('#walkBtn').addEventListener('click',()=>walk||walkPick?exitWalk():enterWalk());
+
+const closed=new Set(['parts']);
+const EYE_ON='<svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',EYE_OFF='<svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3.2 3.9M6.6 6.6A17 17 0 0 0 2 12s4 7 10 7a9.6 9.6 0 0 0 4.4-1"/></svg>';
+function renderLayers(){
+  const L=[],by={};items.forEach(it=>(by[it.type]??=[]).push(it));
+  const row=(d,o)=>L.push(`<div class="tr${o.grp?' tg':''}${o.sel?' sel':''}${o.dim?' dim':''}" style="--d:${d}" ${o.attr||''}>${o.caret?`<button class="cr" data-cr="${o.caret}" aria-label="Rozbaliť">${closed.has(o.caret)?'▸':'▾'}</button>`:'<span></span>'}<i style="background:${o.c||'transparent'}"></i><span class="lb">${o.label}</span><small>${o.meta||''}</small>${o.eye?`<button class="eye${o.on?'':' off'}" ${o.eye} aria-label="Zobraziť alebo skryť">${o.on?EYE_ON:EYE_OFF}</button>`:'<span></span>'}</div>`);
+  const itemRow=(d,it)=>row(d,{c:it.kind==='obj'&&/^#[0-9a-f]{6}$/i.test(it.color)?it.color:TYPES[it.type].c,label:esc(it.name||'bez názvu')+(it.status==='plan'?' <span class="tag">plán</span>':''),meta:it.kind==='route'?fmt(len(it),1)+' m':it.date?dsk(it.date):'',attr:`data-id="${esc(it.id)}"`,sel:sel===it.id,eye:`data-eyei="${esc(it.id)}"`,on:!it.hide,dim:!view.on[it.type]});
+  const kids=(k,d)=>{if(!closed.has(k))return true};
+  let hid=0;modelMeshes.forEach(m=>{if(meta.parts?.[m.userData.pk]?.hidden)hid++});
+  row(0,{grp:1,caret:'model',c:'#8a8f96',label:esc(meta.model?meta.model.name:modelRoot?'Ukážkový dom':'Model (chýba)'),meta:modelMeshes.length+' č.',attr:'data-model="1"',sel:selModel,eye:'data-eyem="1"',on:view.model!==false});
+  if(!closed.has('model')&&modelMeshes.length){
+    row(1,{caret:'parts',label:'Časti modelu',meta:hid?hid+' skrytých':'',attr:'data-cr2="parts"'});
+    if(!closed.has('parts'))modelMeshes.slice(0,400).forEach((m,i)=>{const pp=meta.parts?.[m.userData.pk],c=pp?.cat||'st';
+      row(2,{c:TYPES[c].c,label:esc(m.name||m.parent?.name||'Časť '+(i+1)),meta:TYPES[c].n.split(' ')[0],attr:`data-pk="${m.userData.pk}"`,sel:selPart===m.userData.pk,eye:`data-eyep="${m.userData.pk}"`,on:!pp?.hidden,dim:!view.on[c]})});
+  }
+  const tot=ROUTE_T.reduce((s,k)=>s+(by[k]||[]).reduce((a,i)=>a+len(i),0),0);
+  row(0,{grp:1,caret:'rt',label:'Rozvody',meta:fmt(tot,1)+' m',attr:'data-cr2="rt"'});
+  if(!closed.has('rt'))ROUTE_T.forEach(k=>{const a=by[k]||[];
+    row(1,{caret:'rt:'+k,c:TYPES[k].c,label:esc(TYPES[k].n),meta:a.length?fmt(a.reduce((s,i)=>s+len(i),0),1)+' m':'',attr:`data-cr2="rt:${k}"`,eye:`data-layer="${k}"`,on:view.on[k]});
+    if(!closed.has('rt:'+k))a.forEach(it=>itemRow(2,it))});
+  row(0,{grp:1,caret:'ev',c:TYPES.ev.c,label:'Opravy a udalosti',meta:(by.ev||[]).length+'×',attr:'data-cr2="ev"',eye:'data-layer="ev"',on:view.on.ev});
+  if(!closed.has('ev'))(by.ev||[]).forEach(it=>itemRow(1,it));
+  row(0,{grp:1,caret:'ob',label:'Stavba a nábytok',meta:OBJ_T.reduce((s,k)=>s+(by[k]||[]).length,0)+' obj.',attr:'data-cr2="ob"'});
+  if(!closed.has('ob'))OBJ_T.forEach(k=>{const a=by[k]||[];
+    row(1,{caret:'ob:'+k,c:TYPES[k].c,label:esc(TYPES[k].n),meta:a.length||'',attr:`data-cr2="ob:${k}"`,eye:`data-layer="${k}"`,on:view.on[k]});
+    if(!closed.has('ob:'+k))a.forEach(it=>itemRow(2,it))});
+  $('#layers').innerHTML=`<div class="qf"><button data-qf="all">Všetko</button><button data-qf="nonb">Bez nábytku</button><button data-qf="st">Len stavba</button><button data-qf="rt">Len rozvody</button>${hid?'<button data-qf="unhide">Obnoviť skryté</button>':''}</div>`+L.join('');
+}
+$('#layers').addEventListener('click',e=>{
+  const b=e.target.closest('button'),r=e.target.closest('.tr'),d=b?.dataset||{};
+  if(d.qf){if(d.qf==='unhide'){const np=clone(meta.parts||{});Object.values(np).forEach(p=>delete p.hidden);return commitParts(np)}
+    Object.keys(TYPES).forEach(k=>view.on[k]=d.qf==='all'?true:d.qf==='nonb'?!(k==='nb'||k==='vb'):d.qf==='st'?k==='st':!TYPES[k].o);
+    view.model=d.qf!=='rt';applyVis();refreshUI();return}
+  if(d.cr){closed.has(d.cr)?closed.delete(d.cr):closed.add(d.cr);return renderLayers()}
+  if(d.layer){view.on[d.layer]=!view.on[d.layer];applyVis();refreshUI();return}
+  if(d.eyei){const it=items.get(d.eyei);if(it){it.hide=!it.hide;putItem(it);applyVis();refreshUI();attachGizmo()}return}
+  if(d.eyep){const np=clone(meta.parts||{});np[d.eyep]={...np[d.eyep],hidden:!np[d.eyep]?.hidden};return commitParts(np)}
+  if(d.eyem){view.model=view.model===false;applyVis();refreshUI();return}
+  if(!r)return;
+  if(r.dataset.id)select(r.dataset.id);else if(r.dataset.pk)selectPart(r.dataset.pk);else if(r.dataset.model)selectModel();
+  else if(r.dataset.cr2){const k=r.dataset.cr2;closed.has(k)?closed.delete(k):closed.add(k);renderLayers()}
+});
+$('#layers').addEventListener('dblclick',e=>{const r=e.target.closest('.tr');if(!r||e.target.closest('button'))return;if(r.dataset.id)select(r.dataset.id,true);else if(r.dataset.pk)selectPart(r.dataset.pk,true);else if(r.dataset.model)viewTo('fit')});
+
+function renderLog(){
+  const arr=[...items.values()].filter(i=>view.on[i.type]).sort((a,b)=>(b.date||'0').localeCompare(a.date||'0'));
+  if(!arr.length){$('#log').innerHTML='<p class="empty">Zatiaľ nič. Nakresli trasu z Toolboxu alebo pridaj značku opravy.</p>';return}
+  const sum=arr.reduce((s,i)=>s+(+i.cost||0),0);
+  $('#log').innerHTML=`<p style="margin:0 0 8px"><span class="big">${fmt(sum,0)} €</span><br><small style="color:var(--mut)">náklady spolu (${arr.length} záznamov)</small></p>`+arr.map(it=>{
+    const hid=!visible(it);
+    return `<div class="it ${sel===it.id?'sel':''}" data-id="${esc(it.id)}" style="${hid?'opacity:.45':''}" tabindex="0"><i style="background:${TYPES[it.type].c}"></i><div><b>${esc(it.name)}</b><small>${esc(TYPES[it.type].n)} · ${dsk(it.date)}</small> ${it.status==='plan'?'<span class="tag">plánované</span>':''}</div><div class="r">${it.kind==='route'?fmt(len(it),1)+' m':it.kind==='obj'?it.s.map(v=>Math.round(v*100)).join('×'):''}${it.cost!==''&&it.cost!=null?'<br>'+fmt(+it.cost,0)+' €':''}</div></div>`}).join('');
+}
+$('#log').addEventListener('click',e=>{const r=e.target.closest('.it');if(r)select(r.dataset.id,true)});
+$('#log').addEventListener('keydown',e=>{const r=e.target.closest('.it');if(r&&e.key==='Enter')select(r.dataset.id,true)});
+
+const PG=(t,rows,open=true)=>`<details ${open?'open':''}><summary>${t}</summary><div class="pg">${rows}</div></details>`;
+const PR=(l,id,inp)=>`<label for="${id}">${l}</label>${inp}`;
+const IN=(id,k,v,type='text',x='')=>`<input id="${id}" ${k?`data-k="${k}"`:''} type="${type}" value="${esc(v)}" ${x}>`;
+const NUM=(id,k,v,st)=>IN(id,k,v,'number',`step="${st}" inputmode="decimal"`);
+const SEL=(id,k,arr,cur)=>`<select id="${id}" ${k?`data-k="${k}"`:''}>${arr.map(([v,l])=>`<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(l)}</option>`).join('')}</select>`;
+const HEAD=(c,n,cls)=>`<div class="phd"><i style="background:${esc(c)}"></i><div><b>${esc(n)}</b><small>${esc(cls)}</small></div></div>`;
+const PLAN=it=>PG('Plán a náklady',PR('Dátum','d-date',IN('d-date','date',it.date,'date'))+PR('Stav','d-st',SEL('d-st','status',[['done',it.kind==='obj'?'existuje':'hotové'],['plan','plánované']],it.status==='plan'?'plan':'done'))+PR('Náklady €','d-cost',IN('d-cost','cost',it.cost,'number','inputmode="decimal"')))+PG('Poznámka',`<textarea id="d-note" data-k="note" rows="3" style="grid-column:1/-1" aria-label="Poznámka">${esc(it.note)}</textarea>`);
+const HELP=`<p class="empty" style="margin-top:0">Nič nie je vybrané. Klikni na objekt v scéne alebo v Exploreri. Nové prvky pridáš z Toolboxu vľavo.</p>
+<div class="keys"><kbd>1 2 3 4</kbd><span>Výber, Posun, Mierka, Otočenie</span><kbd>W A S D</kbd><span>pohyb kamery, Q/E dole/hore, Shift rýchlo</span><kbd>Ľavá myš</kbd><span>rozhliadanie / výber</span><kbd>Pravá myš</kbd><span>posun pohľadu</span><kbd>F</kbd><span>zamerať vybraný</span><kbd>R</kbd><span>otočiť objekt o 90°</span><kbd>Ctrl+D</kbd><span>duplikovať</span><kbd>Delete</kbd><span>zmazať</span><kbd>Ctrl+Z / Y</kbd><span>späť / znova</span><kbd>Enter</kbd><span>dokončiť trasu (Backspace bod späť)</span><kbd>Shift</kbd><span>pri kreslení voľný smer</span><kbd>Esc</kbd><span>zrušiť</span></div>`;
+function modelDet(){
+  const s=modelBox.getSize(new THREE.Vector3()),m=meta.model,dis=m?'':'disabled';
+  $('#det').innerHTML=HEAD('#8a8f96',m?m.name:'Ukážkový kamenný dom','Model')+`<div class="pacts"><button id="m-imp" class="pri">Importovať iný model</button><button id="m-fit">Zamerať (F)</button></div>`+
+  PG('Model',`<span>Súbor</span><output>${esc(m?m.name:'ukážka')}</output>`+PR('Jednotky','units',`<select id="units" ${dis}>${[['m','metre'],['cm','centimetre'],['mm','milimetre'],['in','palce']].map(([v,l])=>`<option value="${v}" ${v===(m?.units||'m')?'selected':''}>${l}</option>`).join('')}</select>`)+
+    PR('Os nahor','upax',`<select id="upax" ${dis}><option value="y" ${m?.upax!=='z'?'selected':''}>Y (GLB, OBJ)</option><option value="z" ${m?.upax==='z'?'selected':''}>Z (CAD, STL)</option></select>`)+
+    `<span>Rozmery</span><output>${fmt(s.x,2)} × ${fmt(s.y,2)} × ${fmt(s.z,2)} m</output><span>Časti</span><output>${modelMeshes.length}</output>`)+
+  `<p class="help">Jednotlivé časti modelu nájdeš v Exploreri pod modelom. Dajú sa zaradiť do kategórie alebo skryť.</p>`;
+}
+function partDet(){
+  const m=modelMeshes.find(x=>x.userData.pk===selPart);if(!m){selPart=null;return renderDet()}
+  const c=partCat(m),b=new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3());
+  $('#det').innerHTML=HEAD(TYPES[c].c,m.name||m.parent?.name||'bez názvu','Časť modelu')+`<div class="pacts"><button id="pt-hide" class="danger">Skryť</button><button id="pt-fly">Zamerať</button>${meta.parts?.[selPart]?.t?'<button id="pt-reset">Pôvodná poloha</button>':''}</div>`+
+  PG('Údaje',PR('Kategória','pt-cat',SEL('pt-cat','',OBJ_T.map(k=>[k,TYPES[k].n]),c))+`<span>Rozmery</span><output>${fmt(b.x,2)} × ${fmt(b.y,2)} × ${fmt(b.z,2)} m</output>`)+
+  `<p class="help">Posunúť, zmeniť veľkosť alebo otočiť ju môžeš nástrojmi Posun, Mierka a Otočenie (klávesy 2, 3, 4). Ak je celý model jeden kus (napr. sken), vyberie sa vždy celý.</p>`;
+}
+function renderDet(){
+  if(selModel)return modelDet();
+  if(selPart&&!sel)return partDet();
+  const it=sel&&items.get(sel);
+  if(!it){$('#det').innerHTML=HELP;return}
+  if(it.kind==='obj')return objDet(it);
+  const route=it.kind==='route';
+  $('#det').innerHTML=HEAD(TYPES[it.type].c,it.name,route?'Trasa · '+TYPES[it.type].n:'Oprava / udalosť')+
+  `<div class="pacts">${route?'<button id="d-cont" class="pri">Pokračovať v kreslení</button>':''}<button id="d-dup2">Duplikovať</button><button id="d-fly">Zamerať</button><button id="d-del" class="danger">Zmazať</button></div>`+
+  PG('Údaje',PR('Názov','d-name',IN('d-name','name',it.name))+(route?PR('Typ','d-type',SEL('d-type','type',ROUTE_T.map(k=>[k,TYPES[k].n]),it.type))+`<span>Dĺžka</span><output>${fmt(len(it),2)} m</output><span>Body</span><output>${it.p.length/3}</output>`:`<span>Poloha</span><output>${it.p.map(v=>fmt(v,2)).join(' ; ')}</output>`))+PLAN(it);
+}
+function objDet(it){
+  const col=/^#[0-9a-f]{6}$/i.test(it.color)?it.color:TYPES[it.type].c;
+  $('#det').innerHTML=HEAD(col,it.name,'Objekt · '+TYPES[it.type].n)+
+  `<div class="pacts"><button id="d-move" class="pri">Presunúť myšou</button><button id="d-rot90">↻ 90°</button><button id="d-dup2">Duplikovať</button><button id="d-fly">Zamerať</button><button id="d-del" class="danger">Zmazať</button></div>`+
+  PG('Údaje',PR('Názov','d-name',IN('d-name','name',it.name))+PR('Kategória','d-type',SEL('d-type','type',OBJ_T.map(k=>[k,TYPES[k].n]),it.type))+PR('Tvar','d-shape',SEL('d-shape','shape',[['box','kváder'],['cyl','valec']],it.shape||'box')))+
+  PG('Veľkosť (cm)',PR('Šírka X','d-s0',NUM('d-s0','s0',Math.round(it.s[0]*100),1))+PR('Výška Y','d-s1',NUM('d-s1','s1',Math.round(it.s[1]*100),1))+PR('Hĺbka Z','d-s2',NUM('d-s2','s2',Math.round(it.s[2]*100),1)))+
+  PG('Poloha (m)',PR('X','d-p0',NUM('d-p0','p0',+(+it.p[0]).toFixed(3),.05))+PR('Y nad zemou','d-p1',NUM('d-p1','p1',+(+it.p[1]).toFixed(3),.05))+PR('Z','d-p2',NUM('d-p2','p2',+(+it.p[2]).toFixed(3),.05)))+
+  PG('Otočenie (°)',PR('X','d-rx',NUM('d-rx','rx',it.rx||0,15))+PR('Y','d-rot',NUM('d-rot','rot',it.rot||0,15))+PR('Z','d-rz',NUM('d-rz','rz',it.rz||0,15)))+
+  PG('Vzhľad',PR('Farba','d-color',IN('d-color','color',col,'color'))+PR('Zobraziť','d-hide',`<select id="d-hide" data-k="hide"><option value="" ${it.hide?'':'selected'}>áno</option><option value="1" ${it.hide?'selected':''}>skryté</option></select>`))+PLAN(it);
+}
+$('#det').addEventListener('change',e=>{
+  if(e.target.id==='units'||e.target.id==='upax'){if(!meta.model)return;meta.model[e.target.id]=e.target.value;placeModel();viewTo('iso');putMeta();return}
+  if(e.target.id==='pt-cat'){const np=clone(meta.parts||{});np[selPart]={...np[selPart],cat:e.target.value};return commitParts(np)}
+  const k=e.target.dataset.k,it=sel&&items.get(sel);if(!k||!it)return;
+  const a=clone(it),v=e.target.value,m=k.match(/^([sp])(\d)$/);
+  if(m){if(v===''||isNaN(+v))return renderDet();const arr=[...a[m[1]]];arr[+m[2]]=m[1]==='s'?Math.max(.01,+v/100):+v;a[m[1]]=arr}
+  else if(k==='rot'||k==='rx'||k==='rz')a[k]=((+(+v||0).toFixed(1))%360+360)%360;
+  else if(k==='hide')a.hide=!!v;
+  else if(k==='cost')a.cost=v===''?'':+v;
+  else a[k]=v;
+  setTimeout(()=>{const fid=document.activeElement?.id;commit(it,a);if(fid&&fid!==e.target.id)$('#'+fid)?.focus()},0);});
+$('#det').addEventListener('click',e=>{
+  if(e.target.id==='pt-hide'){const np=clone(meta.parts||{});np[selPart]={...np[selPart],hidden:true};selPart=null;commitParts(np);toast('Časť skrytá – obnovíš ju v Exploreri.');return}
+  if(e.target.id==='pt-fly')return selectPart(selPart,true);
+  if(e.target.id==='pt-reset'){const np=clone(meta.parts||{});if(np[selPart])delete np[selPart].t;return commitParts(np)}
+  if(e.target.id==='m-imp')return $('#impModel').click();
+  if(e.target.id==='m-fit')return viewTo('fit');
+  if(e.target.id==='d-dup2')return dupSel();
+  const it=sel&&items.get(sel);if(!it)return;
+  if(e.target.id==='d-move')startPlace(it,false);
+  if(e.target.id==='d-rot90')commit(it,{...clone(it),rot:((it.rot||0)+90)%360});
+  if(e.target.id==='d-dup'){const c=clone(it);c.id=uid();c.name=it.name;startPlace(c,true)}
+  if(e.target.id==='d-del'){commit(it,null);sel=null;renderDet();toast('Zmazané – Späť to vráti.')}
+  if(e.target.id==='d-cont')startDraw(null,it.id);
+  if(e.target.id==='d-fly')select(it.id,true)});
+
+/* ---------- časová os ---------- */
+let tlMin=0,tlMax=1;
+function renderTL(){
+  const ds=[...items.values()].filter(i=>i.date).map(i=>dnum(i.date)),t=dnum(TODAY);
+  tlMin=Math.min(t-60,...ds)-5;tlMax=Math.max(t+30,...ds)+5;
+  const r=$('#asof');r.min=tlMin;r.max=tlMax;r.value=view.asOf?dnum(view.asOf):tlMax;
+  const pc=n=>((n-tlMin)/(tlMax-tlMin)*100).toFixed(2)+'%';
+  $('#ticks').innerHTML=`<em style="left:${pc(t)}" title="Dnes"></em>`+[...items.values()].filter(i=>i.date&&view.on[i.type]).map(i=>`<span class="${i.status==='plan'?'plan':''}" data-id="${esc(i.id)}" style="left:${pc(dnum(i.date))};background:${TYPES[i.type].c}" title="${esc(i.name)} – ${dsk(i.date)}"></span>`).join('');
+  asofLabel();
+}
+function asofLabel(){$('#asofL').innerHTML=view.asOf?`<small>Stav k</small><b>${dsk(view.asOf)}</b>`:'<small>Stav k</small><b>Všetko</b>'}
+$('#asof').addEventListener('input',e=>{const v=+e.target.value;view.asOf=v>=tlMax?null:dstr(v);asofLabel();applyVis();renderLog()});
+$('#ticks').addEventListener('click',e=>{const id=e.target.dataset?.id;if(id)select(id,true)});
+let playT=null;
+$('#play').addEventListener('click',()=>{
+  if(playT){cancelAnimationFrame(playT);playT=null;$('#play').textContent='▶';return}
+  $('#play').textContent='❚❚';const t0=performance.now(),D=7000;
+  const step=now=>{const k=Math.min(1,(now-t0)/D),v=Math.round(tlMin+(tlMax-tlMin)*k);$('#asof').value=v;view.asOf=k>=1?null:dstr(v);asofLabel();applyVis();
+    if(k<1)playT=requestAnimationFrame(step);else{playT=null;$('#play').textContent='▶';renderLog()}};
+  playT=requestAnimationFrame(step);
+});
+
+function refreshUI(){renderLayers();renderLog();renderDet();renderTL();attachGizmo()}
+
+/* ---------- ovládanie modelu ---------- */
+$('#cut').addEventListener('input',e=>{const v=+e.target.value;view.cut=v>=+e.target.max?Infinity:v/100;syncCut()});
+$('#opa').addEventListener('input',e=>{view.opa=+e.target.value/100;$('#opaO').textContent=e.target.value+' %';applyOpa();items.forEach((it,id)=>it.kind==='obj'&&rebuildObj(id));applyVis()});
+$('#thk').addEventListener('input',e=>{view.thk=+e.target.value;$('#thkO').textContent=fmt(view.thk)+'×';rebuildAll();if(draw)drawRefresh()});
+try{const s=JSON.parse(localStorage.getItem('dom3d.view')||'{}');if(s.opa){view.opa=s.opa;$('#opa').value=s.opa*100;$('#opaO').textContent=Math.round(s.opa*100)+' %'}if(s.thk){view.thk=s.thk;$('#thk').value=s.thk;$('#thkO').textContent=fmt(s.thk)+'×'}if(s.ortho===false)$('#ortho').checked=false;if(s.game===false)$('#game').checked=false}catch{}
+gameMode();
+addEventListener('pagehide',()=>{try{localStorage.setItem('dom3d.view',JSON.stringify({opa:view.opa,thk:view.thk,ortho:$('#ortho').checked,game:$('#game').checked}))}catch{}});
+
+/* ---------- import / export ---------- */
+$('#impModel').addEventListener('change',e=>{const f=e.target.files[0];if(f)importModel(f);e.target.value=''});
+['dragenter','dragover'].forEach(t=>host.addEventListener(t,e=>{e.preventDefault();host.classList.add('dragging')}));
+['dragleave','drop'].forEach(t=>host.addEventListener(t,e=>{e.preventDefault();if(t==='dragleave'&&host.contains(e.relatedTarget))return;host.classList.remove('dragging')}));
+host.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f)importModel(f)});
+$('#undo').addEventListener('click',undo);$('#redo').addEventListener('click',redo);
+$('#exp').addEventListener('click',async()=>{
+  const data=JSON.stringify({app:'dom3d',version:1,exported:TODAY,meta,items:[...items.values()]},null,1);
+  let ok=false;
+  try{const dl=window.claude?.use&&await claude.use('downloads');if(dl){await dl.save({filename:`dom-rozvody-${TODAY}.json`,data});ok=true;toast('Export uložený.')}}catch(e){if(e?.name==='AbortError')return}
+  if(!ok&&!window.claude?.use){try{const u=URL.createObjectURL(new Blob([data],{type:'application/json'})),l=document.createElement('a');l.href=u;l.download=`dom-rozvody-${TODAY}.json`;document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);ok=true;toast('Export stiahnutý.')}catch{}}
+  if(!ok){try{await navigator.clipboard.writeText(data);toast('Export skopírovaný do schránky (JSON).')}catch{toast('Export sa nepodaril.')}}
+});
+$('#impJson').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const j=JSON.parse(await f.text());const arr=Array.isArray(j)?j:j.items;if(!Array.isArray(arr))throw 0;
+    if(samples){items.clear();samples=false}
+    let n=0;arr.forEach(it=>{if(it&&it.id&&TYPES[it.type]&&Array.isArray(it.p)){const c={id:String(it.id),kind:it.kind==='event'?'event':'route',type:it.type,name:String(it.name||''),date:String(it.date||''),status:it.status==='plan'?'plan':'done',cost:it.cost===''||it.cost==null?'':+it.cost,note:String(it.note||''),p:it.p.map(Number)};if(TYPES[it.type].o){c.kind='obj';c.s=Array.isArray(it.s)?it.s.slice(0,3).map(Number):[1,1,1];c.rot=+it.rot||0;c.shape=it.shape==='cyl'?'cyl':'box';c.color=/^#[0-9a-f]{6}$/i.test(it.color)?it.color:'';c.wall=!!it.wall;c.rx=+it.rx||0;c.rz=+it.rz||0}if(it.hide)c.hide=true;items.set(c.id,c);putItem(c);n++}});
+    if(j.meta?.model&&!meta.model){meta.model=j.meta.model;putMeta()}
+    if(j.meta?.parts&&typeof j.meta.parts==='object'){meta.parts=j.meta.parts;putMeta()}
+    rebuildAll();refreshUI();banner();toast(`Načítaných ${n} záznamov.`);
+  }catch{toast('Súbor nie je platný export.')}
+});
+
+/* ---------- banner ---------- */
+function banner(){
+  const b=$('#banner');
+  if(samples){b.hidden=false;b.innerHTML=`<b>Ukážkový kamenný dom</b><p>Ukážkové trasy a opravy. Naimportuj vlastný model (GLB, OBJ, STL, FBX, DAE, PLY) alebo ho sem presuň. Model vyrobíš napr. v SketchUp či Sweet Home 3D, alebo naskenuješ mobilom (Polycam → GLB).</p><button id="bClear">Začať naprázdno</button> <button id="bHide">Skryť</button>`;return}
+  if(meta.model&&!modelRoot){b.hidden=false;b.innerHTML=`<b>Model nie je v tomto prehliadači</b><p>Trasy sú uložené, ale súbor „${esc(meta.model.name)}“ treba naimportovať znova (model sa ukladá len lokálne).</p><button id="bHide">Skryť</button>`;return}
+  b.hidden=true;
+}
+$('#banner').addEventListener('click',e=>{
+  if(e.target.id==='bHide')$('#banner').hidden=true;
+  if(e.target.id==='bClear'){items.clear();samples=false;sel=null;saveLocal();rebuildAll();refreshUI();banner()}
+});
+
+/* ---------- štart ---------- */
+function applyData(list,m){
+  items.clear();list.forEach(it=>it&&it.id&&TYPES[it.type]&&items.set(it.id,it));
+  meta={model:m?.model||null,parts:m?.parts||{}};
+}
+async function loadStoredModel(){
+  if(!meta.model){setModel(buildDemo(),false);view.cut=samples?3.18:view.cut;syncCut();syncModelCtl();return}
+  try{const r=await idbGet('model');if(r&&r.name===meta.model.name){setModel(await parseModel(r.buf,r.ext),false);syncModelCtl();return}}catch(e){console.error(e)}
+  if(modelRoot){modelWrap.remove(modelRoot);modelRoot=null;modelMeshes=[]}
+  syncModelCtl();
+}
+let dbTried=false;
+async function boot(){
+  const loc=loadLocal();
+  if(loc&&!loc.samples&&(loc.items?.length||loc.meta?.model||loc.samples===false)){applyData(loc.items||[],loc.meta);samples=!!loc.samples&&!loc.meta?.model}
+  else{applyData(clone(SAMPLE),null);samples=true}
+  if(samples)view.cut=3.18;
+  await loadStoredModel();
+  $('#load').hidden=true;
+  rebuildAll();refreshUI();banner();viewTo('iso');
+  setSave(samples?'Ukážka':'Uložené v prehliadači');
+  if(!window.claude?.use){dbTried=true;return}
+  try{db=await claude.use('db')}catch{db=null}
+  dbTried=true;
+  if(!db){setSave('Ukladá sa v prehliadači');return}
+  const timer=new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),10000));
+  try{
+    const [snap,ms]=await Promise.race([Promise.all([db.collection('items').get(),db.doc('meta/main').get()]),timer]);
+    const remote=snap.docs.map(d=>d.data());
+    if(remote.length||ms.exists){
+      const local=new Map([...items.values()].filter(()=>!samples).map(i=>[i.id,i]));
+      const merged=new Map(remote.map(r=>[r.id,clone(r)]));
+      const push=[];local.forEach((l,id)=>{const r=merged.get(id);if(!r||(l.updated||0)>(r.updated||0)){merged.set(id,l);push.push(l)}});
+      const mm=ms.exists?ms.data():{model:null};
+      const changedModel=(mm.model?.name||null)!==(meta.model?.name||null);
+      samples=false;applyData([...merged.values()],mm.model||!meta.model?mm:meta);
+      dbReady=true;push.forEach(putItem);saveLocal();
+      if(changedModel){view.cut=Infinity;await loadStoredModel();viewTo('iso')}
+      rebuildAll();refreshUI();banner();setSave('Uložené');
+    }else{
+      dbReady=true;
+      if(!samples&&!snap.metadata?.fromCache){items.forEach(it=>putItem(it));putMeta()}
+      setSave(samples?'Ukážka':'Uložené');
+    }
+  }catch(e){console.warn(e);setSave('Ukladá sa v prehliadači')}
+}
+
+/* ---------- render loop ---------- */
+let last=performance.now();
+function loop(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;move(dt);
+  if(fly){const k=Math.min(1,(now-fly.t0)/450),s=k*k*(3-2*k);controls.target.lerpVectors(fly.ft,fly.tt,s);camera.position.lerpVectors(fly.fp,fly.tp,s);if(k>=1)fly=null}
+  if(!walk)controls.update();renderer.render(scene,camera);requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+boot();
+</script>
+</body>
+</html>
