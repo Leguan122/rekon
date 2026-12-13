@@ -23,6 +23,7 @@ Celá aplikácia je jeden súbor `index.html`. Nič sa neinštaluje a beží v k
   - nábytok,
   - vybavenie a sanita.
 - Filtrovanie podľa kategórií. Časti importovaného modelu sa dajú zaradiť do kategórie, skryť alebo posunúť.
+- Svetlá: stropné, bodové (spot), nástenné, stojacia lampa a reflektor. Nastavíš svietivosť v lúmenoch, teplotu farby, dosah, uhol kužeľa a tiene. Osvetlenie scény má režimy Deň, Podvečer a Noc a nastaviteľný smer slnka a tiene.
 - Značky opráv s dátumom, stavom (hotové alebo plánované), nákladmi a poznámkou. Denník ich sčíta.
 - Časová os s prehrávaním histórie.
 - Prechádzka po dome vo výške očí s kolíziou so stenami.
