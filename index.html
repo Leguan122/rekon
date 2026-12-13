@@ -314,15 +314,18 @@ const hemi=new THREE.HemisphereLight(0xffffff,0x445566,1.6);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xffffff,1.6);sun.position.set(6,12,8);scene.add(sun,sun.target);
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 const ENVP={day:{n:'Deň',sun:2.2,hemi:1.4,sc:'#fff6e8',bg:0x20252b},eve:{n:'Podvečer',sun:.9,hemi:.45,sc:'#ffb070',bg:0x1b1d26},night:{n:'Noc',sun:.04,hemi:.06,sc:'#9fb4ff',bg:0x0a0c10}};
-function envDef(){return{mode:'day',sun:ENVP.day.sun,hemi:ENVP.day.hemi,az:35,el:55,shadows:false}}
+function envDef(){return{mode:'day',sun:ENVP.day.sun,hemi:ENVP.day.hemi,az:35,el:55,shadows:false,tone:true,exp:1,ml:1,emis:1}}
 function applyEnv(){
   const e={...envDef(),...(meta.env||{})},P=ENVP[e.mode]||ENVP.day;
   hemi.intensity=e.hemi;sun.intensity=e.sun;sun.color.set(P.sc);renderer.setClearColor(P.bg);
+  const tm=e.tone?THREE.ACESFilmicToneMapping:THREE.NoToneMapping,tmCh=renderer.toneMapping!==tm;renderer.toneMapping=tm;renderer.toneMappingExposure=e.exp;
+  modelLights.forEach(l=>{l.intensity=(l.userData.i0??l.intensity)*e.ml;l.visible=e.ml>0});
+  emisMats.forEach(m=>{if(m.userData.ei===undefined||m.emissive.getHex()!==0x3d9bff)m.emissiveIntensity=m.userData.em0*e.emis});
   const c=modelBox.getCenter(new THREE.Vector3()),R=Math.max(12,modelBox.getSize(new THREE.Vector3()).length()),az=e.az*Math.PI/180,el=e.el*Math.PI/180;
   sun.target.position.copy(c);sun.position.set(c.x+R*Math.cos(el)*Math.sin(az),c.y+R*Math.sin(el),c.z+R*Math.cos(el)*Math.cos(az));
   const was=renderer.shadowMap.enabled;renderer.shadowMap.enabled=!!e.shadows;sun.castShadow=!!e.shadows;
   if(e.shadows){const sc=sun.shadow.camera,h=R*.7;sc.left=sc.bottom=-h;sc.right=sc.top=h;sc.near=1;sc.far=R*3;sc.updateProjectionMatrix();sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0005;sun.shadow.normalBias=.02}
-  if(was!==!!e.shadows)scene.traverse(o=>{if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.needsUpdate=true)});
+  if(was!==!!e.shadows||tmCh)scene.traverse(o=>{if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.needsUpdate=true)});
 }
 const grid=new THREE.GridHelper(40,40,0x4d6070,0x2c3a46);grid.position.y=-.001;scene.add(grid);
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(400,400).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({visible:false}));
@@ -330,7 +333,7 @@ scene.add(ground);
 const clip=new THREE.Plane(new THREE.Vector3(0,-1,0),1e6);
 const modelWrap=new THREE.Group();scene.add(modelWrap);
 const itemsG=new THREE.Group();scene.add(itemsG);
-let modelRoot=null, modelMeshes=[], modelBox=new THREE.Box3(new THREE.Vector3(-5,0,-3.5),new THREE.Vector3(5,5.4,3.5));
+let modelRoot=null, modelMeshes=[], modelLights=[], emisMats=[], modelBox=new THREE.Box3(new THREE.Vector3(-5,0,-3.5),new THREE.Vector3(5,5.4,3.5));
 const sphG=new THREE.SphereGeometry(1,14,10), cylG=new THREE.CylinderGeometry(1,1,1,14,1);
 const UP=new THREE.Vector3(0,1,0);
 const ray=new THREE.Raycaster(), mv=new THREE.Vector2();
@@ -371,7 +374,8 @@ function buildDemo(){
 
 /* ---------- materiály modelu ---------- */
 function prep(root){
-  modelMeshes=[];let pk=0;
+  modelMeshes=[];modelLights=[];emisMats=[];let pk=0;
+  root.traverse(o=>{if(o.isLight){o.userData.i0=o.intensity;modelLights.push(o)}});
   root.traverse(o=>{
     if(!(o.isMesh||o.isPoints))return;
     o.userData.pk='m'+(pk++);o.userData.t0={p:o.position.clone(),q:o.quaternion.clone(),s:o.scale.clone()};
@@ -379,6 +383,7 @@ function prep(root){
     if(o.isMesh&&o.geometry&&!o.geometry.attributes.normal)o.geometry.computeVertexNormals();
     const arr=Array.isArray(o.material)?o.material:[o.material];
     const nm=arr.map(m=>{m=m?m.clone():new THREE.MeshStandardMaterial({color:0xd8d0c2});if(o.isMesh)m.side=THREE.DoubleSide;m.clippingPlanes=[clip];m.userData.o=m.opacity??1;return m});
+    nm.forEach(m=>{if(m.emissive&&m.emissive.getHex()!==0){m.userData.em0=m.emissiveIntensity??1;emisMats.push(m)}});
     o.material=Array.isArray(o.material)?nm:nm[0];
   });
   applyOpa();applyParts();
@@ -442,6 +447,7 @@ async function importModel(file){
     setModel(root);syncModelCtl();
     try{await idbPut('model',{name:file.name,ext,buf})}catch{toast('Model sa nepodarilo uložiť v prehliadači – po obnovení ho naimportuj znova.')}
     putMeta();banner();refreshUI();
+    if(modelLights.length)setTimeout(()=>toast(`Model má ${modelLights.length} vlastných svetiel. Ak je obraz prepálený, stlm ich v Exploreri → Osvetlenie scény.`),3400);
     toast(`Model načítaný. Jednotky odhadnuté ako „${meta.model.units}“ – ak nesedia, vyber model v Exploreri a zmeň ich.`);
   }catch(e){console.error(e);toast('Model sa nepodarilo načítať: '+(e.message||e))}
   $('#load').hidden=true;
@@ -956,7 +962,7 @@ function modelDet(){
   $('#det').innerHTML=HEAD('#8a8f96',m?m.name:'Ukážkový kamenný dom','Model')+`<div class="pacts"><button id="m-imp" class="pri">Importovať iný model</button><button id="m-fit">Zamerať (F)</button></div>`+
   PG('Model',`<span>Súbor</span><output>${esc(m?m.name:'ukážka')}</output>`+PR('Jednotky','units',`<select id="units" ${dis}>${[['m','metre'],['cm','centimetre'],['mm','milimetre'],['in','palce']].map(([v,l])=>`<option value="${v}" ${v===(m?.units||'m')?'selected':''}>${l}</option>`).join('')}</select>`)+
     PR('Os nahor','upax',`<select id="upax" ${dis}><option value="y" ${m?.upax!=='z'?'selected':''}>Y (GLB, OBJ)</option><option value="z" ${m?.upax==='z'?'selected':''}>Z (CAD, STL)</option></select>`)+
-    `<span>Rozmery</span><output>${fmt(s.x,2)} × ${fmt(s.y,2)} × ${fmt(s.z,2)} m</output><span>Časti</span><output>${modelMeshes.length}</output>`)+
+    `<span>Rozmery</span><output>${fmt(s.x,2)} × ${fmt(s.y,2)} × ${fmt(s.z,2)} m</output><span>Časti</span><output>${modelMeshes.length}</output><span>Svetlá v modeli</span><output>${modelLights.length}</output>`)+
   `<p class="help">Jednotlivé časti modelu nájdeš v Exploreri pod modelom. Dajú sa zaradiť do kategórie alebo skryť.</p>`;
 }
 function partDet(){
@@ -968,11 +974,13 @@ function partDet(){
 }
 function envDet(){
   const e={...envDef(),...(meta.env||{})};
-  const rng=(id,min,max,st,v,u)=>`<label for="${id}">${{'e-sun':'Slnko','e-hemi':'Okolité svetlo','e-az':'Smer slnka','e-el':'Výška slnka'}[id]}</label><div style="display:flex;gap:6px;align-items:center"><input type="range" id="${id}" min="${min}" max="${max}" step="${st}" value="${v}" style="flex:1"><output style="min-width:3.2em;text-align:right">${fmt(v,1)}${u}</output></div>`;
+  const rng=(id,min,max,st,v,u)=>`<label for="${id}">${{'e-sun':'Slnko','e-hemi':'Okolité svetlo','e-az':'Smer slnka','e-el':'Výška slnka','e-exp':'Expozícia (jas)','e-ml':'Svetlá z modelu','e-emis':'Žiarenie materiálov'}[id]}</label><div style="display:flex;gap:6px;align-items:center"><input type="range" id="${id}" min="${min}" max="${max}" step="${st}" value="${v}" style="flex:1"><output style="min-width:3.2em;text-align:right">${fmt(v,1)}${u}</output></div>`;
   $('#det').innerHTML=HEAD('#f2c14e','Osvetlenie scény','Prostredie')+
   `<div class="pacts">${Object.entries(ENVP).map(([k,P])=>`<button data-envm="${k}" class="${e.mode===k?'pri':''}">${P.n}</button>`).join('')}</div>`+
   PG('Svetlo',rng('e-sun',0,5,.05,e.sun,'')+rng('e-hemi',0,3,.05,e.hemi,'')+rng('e-az',0,360,5,e.az,'°')+rng('e-el',2,90,1,e.el,'°')+
     PR('Tiene','e-sh',`<select id="e-sh"><option value="" ${e.shadows?'':'selected'}>vypnuté</option><option value="1" ${e.shadows?'selected':''}>zapnuté</option></select>`))+
+  PG('Expozícia',rng('e-exp',.1,2.5,.05,e.exp,'')+PR('Tónovanie (ACES)','e-tone',`<select id="e-tone"><option value="1" ${e.tone?'selected':''}>zapnuté – nepreexponuje</option><option value="" ${e.tone?'':'selected'}>vypnuté</option></select>`))+
+  ((modelLights.length||emisMats.length)?PG(`Z importovaného modelu`,(modelLights.length?`<span>Svetlá v modeli</span><output>${modelLights.length}</output>`+rng('e-ml',0,1,.01,e.ml,''):'')+(emisMats.length?`<span>Svietiace materiály</span><output>${emisMats.length}</output>`+rng('e-emis',0,1,.01,e.emis,''):'')):'')+
   `<p class="help">Režim Noc ukáže, ako svietia tvoje svetlá. Tiene sú náročnejšie na výkon. Pri svetle ich zapneš v jeho vlastnostiach.</p>`;
 }
 function lightDet(it){
@@ -1100,8 +1108,8 @@ $('#impJson').addEventListener('change',async e=>{
 
 /* ---------- osvetlenie scény ---------- */
 function setEnv(ch,re){meta.env={...envDef(),...(meta.env||{}),...ch};applyEnv();putMeta();if(re)renderDet();renderLayers()}
-$('#det').addEventListener('input',e=>{const m={'e-sun':'sun','e-hemi':'hemi','e-az':'az','e-el':'el'}[e.target.id];if(!m)return;const v=+e.target.value;e.target.nextElementSibling.textContent=fmt(v,1)+(m==='az'||m==='el'?'°':'');meta.env={...envDef(),...(meta.env||{}),[m]:v};applyEnv()});
-$('#det').addEventListener('change',e=>{if(['e-sun','e-hemi','e-az','e-el'].includes(e.target.id))putMeta();if(e.target.id==='e-sh')setEnv({shadows:!!e.target.value})});
+$('#det').addEventListener('input',e=>{const m={'e-sun':'sun','e-hemi':'hemi','e-az':'az','e-el':'el','e-exp':'exp','e-ml':'ml','e-emis':'emis'}[e.target.id];if(!m)return;const v=+e.target.value;e.target.nextElementSibling.textContent=fmt(v,1)+(m==='az'||m==='el'?'°':'');meta.env={...envDef(),...(meta.env||{}),[m]:v};applyEnv()});
+$('#det').addEventListener('change',e=>{if(['e-sun','e-hemi','e-az','e-el','e-exp','e-ml','e-emis'].includes(e.target.id))putMeta();if(e.target.id==='e-tone')setEnv({tone:!!e.target.value});if(e.target.id==='e-sh')setEnv({shadows:!!e.target.value})});
 $('#det').addEventListener('click',e=>{const k=e.target.dataset?.envm;if(k)setEnv({mode:k,sun:ENVP[k].sun,hemi:ENVP[k].hemi},true)});
 
 /* ---------- nový projekt ---------- */
